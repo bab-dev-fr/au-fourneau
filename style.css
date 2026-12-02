@@ -160,3 +160,8 @@ details summary { cursor: pointer; }
 .produit .date-produit input { flex: 1; }
 .collante-modale { position: sticky; bottom: -16px; background: var(--surface); padding: 8px 0; margin: 0; }
 [hidden] { display: none !important; }
+.segments { display: flex; gap: 0; margin: 12px 0 4px; border: 1px solid var(--bord); border-radius: 999px; overflow: hidden; width: fit-content; }
+.segments button { border: 0; background: var(--surface); color: var(--texte); padding: 6px 14px; font: inherit; font-size: .85rem; cursor: pointer; }
+.segments button + button { border-left: 1px solid var(--bord); }
+.segments button[aria-pressed=true] { background: var(--accent); color: var(--accent-texte); font-weight: 600; }
+.rayon h2 .compte { font-weight: 400; opacity: .8; }

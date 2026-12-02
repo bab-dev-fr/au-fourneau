@@ -450,17 +450,41 @@ function vueCourses() {
     <button class="btn principal" data-action="ranger" ${nbCoches ? '' : 'disabled'}>${nbCoches ? `Ranger ${nbCoches} article${nbCoches > 1 ? 's' : ''} dans le stock` : 'Coche ce que tu as acheté'}</button></div>`;
 }
 
+// Tri du stock : propre à chaque appareil (non partagé avec la famille).
+const TYPES = {
+  viande: '🥩 Viandes & charcuterie', poisson: '🐟 Poissons & fruits de mer', legume: '🥕 Légumes', fruit: '🍎 Fruits',
+  feculent: '🍝 Féculents & pain', legumineuse: '🫘 Légumineuses & tofu', laitier: '🥛 Produits laitiers', fromage: '🧀 Fromages',
+  oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', basique: '🧂 Basiques du placard',
+};
+const ENDROITS = { frigo: '🧊 Frigo', congelateur: '❄️ Congélateur', placard: '🗄️ Placard' };
+const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
+let triStock = TRIS[localStorage.getItem('au-fourneau-tri')] ? localStorage.getItem('au-fourneau-tri') : 'date';
+function groupesStock(items) {
+  if (triStock === 'date') return [[null, items]];
+  const ordre = triStock === 'type' ? Object.keys(TYPES) : Object.keys(ENDROITS);
+  const noms = triStock === 'type' ? TYPES : ENDROITS;
+  const cleDe = s => triStock === 'type' ? (ING[s.ing]?.cat || '') : (s.lieu || '');
+  const groupes = new Map([...ordre, ''].map(k => [k, []]));
+  items.forEach(s => (groupes.get(cleDe(s)) || groupes.get('')).push(s));
+  return [...groupes].filter(([, l]) => l.length)
+    .map(([k, l]) => [k ? noms[k] : (triStock === 'type' ? '❓ Non classés' : '📍 Endroit non précisé'), l]);
+}
 function vueStock() {
   const items = [...E.stock].sort((a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999') || a.nom.localeCompare(b.nom));
-  const lignes = items.map(s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}">
+  const ligne = s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}">
       <span class="nom">${s.lieu === 'congelateur' ? '❄️ ' : ''}${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
-      <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption, s.lieu)}</button>`).join('');
+      <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption, s.lieu)}</button>`;
+  const tri = `<div class="segments" role="group" aria-label="Trier le stock">${Object.entries(TRIS).map(([k, v]) =>
+    `<button type="button" data-action="tri-stock" data-t="${k}" aria-pressed="${k === triStock}">${v}</button>`).join('')}</div>`;
+  const lignes = groupesStock(items).map(([titre, l]) => titre
+    ? `<section class="rayon"><h2>${titre} <span class="compte">${l.length}</span></h2><div class="liste">${l.map(ligne).join('')}</div></section>`
+    : `<div class="liste">${l.map(ligne).join('')}</div>`).join('');
   return `<div class="barre"><button class="btn principal" data-action="scanner">📷 Scanner un code-barres</button>
       <button class="btn" data-action="editer-stock">＋ Ajouter</button>
       <label class="btn">📸 Photo de produits<input type="file" accept="image/*" multiple data-action="photos" hidden></label>
       <label class="btn">🧾 Importer un ticket<input type="file" accept="image/*,application/pdf" multiple data-action="ticket" hidden></label></div>
     <form class="ligne" data-form="rapide"><input name="texte" placeholder="Ajout rapide : 6 œufs, 500 g pâtes, 2 courgettes" autocomplete="off"><button class="btn">OK</button></form>
-    ${items.length ? `<div class="liste">${lignes}</div>` : `<div class="carte info"><h2>📋 Commence par l'inventaire</h2>
+    ${items.length ? `${tri}${lignes}` : `<div class="carte info"><h2>📋 Commence par l'inventaire</h2>
         <p>Avant d'importer tes tickets de caisse, ajoute ce que tu as <b>déjà</b> : placards, frigo, congélateur.
         Sinon l'appli croira qu'il te manque ces produits, et les menus comme la liste de courses seront faussés.</p>
         <p class="discret">Le plus rapide : l'ajout rapide ci-dessus, par lots (« 2 boîtes de thon, 1 kg riz, 6 œufs, beurre »), le scan des codes-barres,
@@ -857,6 +881,7 @@ const actions = {
   },
   scanner: () => scanner(),
   'editer-stock': el => editerStock(el.dataset.id),
+  'tri-stock': el => { triStock = el.dataset.t; localStorage.setItem('au-fourneau-tri', triStock); rendre(); },
   'suppr-stock': el => { E.stock = E.stock.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
   'editer-personne': el => editerPersonne(el.dataset.id),
   'suppr-personne': el => { E.personnes = E.personnes.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
