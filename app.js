@@ -509,7 +509,8 @@ function vueStock() {
     `<button type="button" data-action="tri-stock" data-t="${k}" aria-pressed="${k === triStock}">${v}</button>`).join('')}</div>`;
   const lignes = groupesStock(items).map(([g, titre, l]) => titre
     ? `<details class="rayon groupe" data-groupe="${g}" ${replies.has(g) ? '' : 'open'}><summary><h2>${titre} <span class="compte">${l.length}</span></h2></summary>
-        <div class="liste">${l.map(ligne).join('')}</div></details>`
+        <div class="liste">${l.map(ligne).join('')}</div>
+        ${triStock === 'lieu' ? `<button type="button" class="lien ranger" data-action="ranger-groupe" data-groupe="${g}">📦 ${g === 'lieu:' ? 'Ranger ces produits' : 'Déplacer des produits'}…</button>` : ''}</details>`
     : `<div class="liste">${l.map(ligne).join('')}</div>`).join('');
   return `<div class="barre"><button class="btn principal" data-action="scanner">📷 Scanner un code-barres</button>
       <button class="btn" data-action="editer-stock">＋ Ajouter</button>
@@ -969,6 +970,20 @@ const actions = {
   'retirer-choix': el => proposerRetrait(el.dataset.id, 1, el.dataset.code),
   'editer-stock': el => editerStock(el.dataset.id),
   'tri-stock': el => { triStock = el.dataset.t; localStorage.setItem('au-fourneau-tri', triStock); rendre(); },
+  'ranger-groupe': el => {
+    // Produits du groupe : ceux de cet endroit, ou sans endroit connu pour « non précisé ».
+    const id = el.dataset.groupe.slice('lieu:'.length);
+    const produits = E.stock.filter(s => id ? s.lieu === id : !lieuDe(s.lieu))
+      .sort((a, b) => a.nom.localeCompare(b.nom));
+    ouvrir(`<h2>📦 ${id ? 'Déplacer depuis ' + esc(nomLieu(id)) : 'Ranger les produits sans endroit'}</h2>
+      <form data-form="ranger-lot" class="grille">
+        <label>Vers <select name="cible" required>${optionsLieux('', 'Choisir un endroit…')}</select></label>
+        <p class="discret">Coche les produits à ranger à cet endroit${id ? '' : ' (tous cochés au départ)'}. Vers un congélateur, la date devient « aujourd'hui + ${MOIS_CONGEL} mois ».</p>
+        <div class="cases-produits">${produits.map(s => `<label class="case"><input type="checkbox" name="id" value="${s.id}" ${id ? '' : 'checked'}>
+          ${esc(s.nom)} <span class="discret">${esc(descStock({ ...s, lieu: undefined }))}</span></label>`).join('')}</div>
+        <div class="barre collante-modale"><button type="button" class="btn" data-action="fermer">Annuler</button>
+        <button class="btn principal">Ranger</button></div></form>`);
+  },
   'suppr-lieu': el => {
     const l = lieuDe(el.dataset.id);
     if (!l) return;
@@ -1142,6 +1157,17 @@ document.addEventListener('submit', e => {
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
     toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);
+  } else if (type === 'ranger-lot') {
+    const cible = f.get('cible'), ids = new Set(f.getAll('id'));
+    if (!cible || !ids.size) return toast(ids.size ? 'Choisis un endroit' : 'Coche au moins un produit');
+    let n = 0;
+    for (const s of E.stock) {
+      if (!ids.has(s.id)) continue;
+      if (estCongel(cible) && !estCongel(s.lieu)) s.peremption = plusMois('', MOIS_CONGEL);
+      s.lieu = cible; n++;
+    }
+    sauver(); fermer(); rendre();
+    toast(`${n} produit${n > 1 ? 's' : ''} rangé${n > 1 ? 's' : ''} : ${nomLieu(cible)}`);
   } else if (type === 'lieu') {
     const nom = f.get('nom').trim();
     if (nom) { E.lieux.push({ id: uid(), nom, type: f.get('type') }); sauver(); rendre(); toast(`« ${nom} » ajouté`); }

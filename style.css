@@ -175,3 +175,6 @@ details.groupe > summary h2 { flex: 1; }
 .lieu { margin: 0; align-items: center; }
 .lieu input { flex: 1; min-width: 0; }
 .court-lieu { flex: 0 0 auto; max-width: 48%; }
+.ranger { margin: 8px 0 4px; font-size: .9rem; }
+.cases-produits { display: grid; gap: 6px; }
+.cases-produits .case { margin: 0; }
