@@ -171,3 +171,7 @@ details.groupe > summary::before { content: '▸'; color: var(--discret); transi
 details.groupe[open] > summary::before { transform: rotate(90deg); }
 details.groupe > summary h2 { flex: 1; }
 @media (prefers-reduced-motion: reduce) { details.groupe > summary::before { transition: none; } }
+#recherche-stock { width: 100%; margin-top: 12px; }
+.lieu { margin: 0; align-items: center; }
+.lieu input { flex: 1; min-width: 0; }
+.court-lieu { flex: 0 0 auto; max-width: 48%; }

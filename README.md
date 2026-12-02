@@ -29,6 +29,9 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 - **Stock** : scan (Open Food Facts), ajout rapide (« 6 œufs, 500 g pâtes »), dates de péremption,
   tri par date, par type de produit ou par endroit (frigo, congélateur, placard), groupes repliables.
   « Retirer en scannant » : scanner un produit qu'on sort pour le retirer (tout ou en partie).
+  Barre de recherche : on tape le nom d'un produit utilisé et on le retire en un geste.
+- **Endroits de rangement** (Foyer) : chaque foyer crée les siens (cellier, congélateur de la grange…),
+  avec un type (au frais, congélateur, ambiant) qui règle les dates. Partagés avec la famille.
 - **Tickets de caisse** : partager un ticket (PDF ou capture d'écran, par ex. depuis Mon E.Leclerc)
   vers l'appli installée sur Android, ou bouton « Importer un ticket ». L'IA lit le ticket,
   on vérifie la liste, et les produits entrent dans le stock (clé API nécessaire).

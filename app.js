@@ -10,6 +10,8 @@ INGREDIENTS.forEach(i => { i._mots = [i.nom, ...i.mots].map(norm); });
 
 const defaut = () => ({
   personnes: [], stock: [], menu: null, coches: {}, extras: [],
+  lieux: [{ id: 'frigo', nom: 'Frigo', type: 'frais' }, { id: 'congelateur', nom: 'Congélateur', type: 'congel' },
+    { id: 'placard', nom: 'Placard', type: 'ambiant' }],
   reglages: { jours: 7, repas: ['soir'], tempsMax: 30, couverts: 0, cleApi: '' },
 });
 let E = charger();
@@ -34,7 +36,7 @@ function sauver() {
 }
 
 /* ---------- Partage familial ---------- */
-const COLLECTIONS = { stock: 'stock', personne: 'personnes', extra: 'extras' };
+const COLLECTIONS = { stock: 'stock', personne: 'personnes', extra: 'extras', lieu: 'lieux' };
 function elementsPartages() {
   const o = {};
   for (const [type, col] of Object.entries(COLLECTIONS)) for (const x of E[col]) o[`${type}:${x.id}`] = x;
@@ -115,7 +117,11 @@ function arrondiAchat(q, u) {
   if (u === 'g' || u === 'ml') return q <= 50 ? Math.ceil(q / 10) * 10 : Math.ceil(q / 50) * 50;
   return Math.ceil(q - 0.01);
 }
-const LIEUX = { frigo: 'Frigo', congelateur: '❄️ Congélateur', placard: 'Placard' };
+// Chaque foyer décrit ses endroits ; le type sert aux dates (congélateur) et à l'icône.
+const TYPES_LIEU = { frais: { nom: 'Au frais', icone: '🧊' }, congel: { nom: 'Congélateur', icone: '❄️' }, ambiant: { nom: 'Température ambiante', icone: '🗄️' } };
+const lieuDe = id => E.lieux.find(l => l.id === id);
+const estCongel = id => lieuDe(id)?.type === 'congel';
+const nomLieu = id => { const l = lieuDe(id); return l ? `${TYPES_LIEU[l.type]?.icone || '📍'} ${l.nom}` : ''; };
 const MOIS_CONGEL = 6;
 function plusMois(date, n) {
   const d = date ? new Date(date + 'T12:00') : new Date();
@@ -123,12 +129,12 @@ function plusMois(date, n) {
   return d.toISOString().slice(0, 10);
 }
 const optionsLieux = (lieu, vide) => `<option value="">${vide}</option>` +
-  Object.entries(LIEUX).map(([k, v]) => `<option value="${k}" ${k === lieu ? 'selected' : ''}>${v}</option>`).join('');
+  E.lieux.map(l => `<option value="${l.id}" ${l.id === lieu ? 'selected' : ''}>${esc(nomLieu(l.id))}</option>`).join('');
 function badgePeremption(date, lieu) {
   if (!date) return '';
   const j = joursAvant(date);
   // Au congélateur, la date est une estimation de qualité : on ne parle pas de « périmé ».
-  if (lieu === 'congelateur' && j <= 0) return '<span class="badge orange">à finir</span>';
+  if (estCongel(lieu) && j <= 0) return '<span class="badge orange">à finir</span>';
   if (j < 0) return '<span class="badge rouge">périmé</span>';
   if (j === 0) return '<span class="badge rouge">aujourd\'hui</span>';
   if (j <= 3) return `<span class="badge orange">J-${j}</span>`;
@@ -396,6 +402,23 @@ function rendre() {
   document.getElementById('titre').textContent = TITRES[onglet];
   document.querySelectorAll('.onglets button').forEach(b => b.classList.toggle('actif', b.dataset.onglet === onglet));
   vue.innerHTML = { menus: vueMenus, courses: vueCourses, stock: vueStock, idees: vueIdees, foyer: vueFoyer }[onglet]();
+  if (onglet === 'stock' && rechercheStock) filtrerStock();
+}
+// Pendant une recherche : on ouvre tous les groupes et toucher un produit propose de le retirer.
+function filtrerStock() {
+  const q = norm(rechercheStock);
+  let trouves = 0;
+  vue.querySelectorAll('[data-cherche]').forEach(b => {
+    const ok = !q || b.dataset.cherche.includes(q);
+    b.hidden = !ok; trouves += ok;
+    b.dataset.action = q ? 'retirer-choix' : 'editer-stock';
+  });
+  vue.querySelectorAll('details.groupe').forEach(d => {
+    d.hidden = !!q && !d.querySelector('[data-cherche]:not([hidden])');
+    if (q) d.open = true; else d.open = !replies.has(d.dataset.groupe);
+  });
+  const vide = document.getElementById('recherche-vide');
+  if (vide) vide.hidden = !q || trouves > 0;
 }
 
 function vueMenus() {
@@ -456,13 +479,13 @@ const TYPES = {
   feculent: '🍝 Féculents & pain', legumineuse: '🫘 Légumineuses & tofu', laitier: '🥛 Produits laitiers', fromage: '🧀 Fromages',
   oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', basique: '🧂 Basiques du placard',
 };
-const ENDROITS = { frigo: '🧊 Frigo', congelateur: '❄️ Congélateur', placard: '🗄️ Placard' };
 const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
+let rechercheStock = '';
 let triStock = TRIS[localStorage.getItem('au-fourneau-tri')] ? localStorage.getItem('au-fourneau-tri') : 'date';
 function groupesStock(items) {
   if (triStock === 'date') return [[null, null, items]];
-  const ordre = triStock === 'type' ? Object.keys(TYPES) : Object.keys(ENDROITS);
-  const noms = triStock === 'type' ? TYPES : ENDROITS;
+  const ordre = triStock === 'type' ? Object.keys(TYPES) : E.lieux.map(l => l.id);
+  const noms = triStock === 'type' ? TYPES : Object.fromEntries(E.lieux.map(l => [l.id, esc(nomLieu(l.id))]));
   const cleDe = s => triStock === 'type' ? (ING[s.ing]?.cat || '') : (s.lieu || '');
   const groupes = new Map([...ordre, ''].map(k => [k, []]));
   items.forEach(s => (groupes.get(cleDe(s)) || groupes.get('')).push(s));
@@ -473,14 +496,14 @@ function groupesStock(items) {
 const replies = new Set(JSON.parse(localStorage.getItem('au-fourneau-replies') || '[]'));
 document.addEventListener('toggle', e => {
   const g = e.target.dataset?.groupe;
-  if (!g) return;
+  if (!g || rechercheStock) return;
   if (e.target.open) replies.delete(g); else replies.add(g);
   localStorage.setItem('au-fourneau-replies', JSON.stringify([...replies]));
 }, true);
 function vueStock() {
   const items = [...E.stock].sort((a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999') || a.nom.localeCompare(b.nom));
-  const ligne = s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}">
-      <span class="nom">${s.lieu === 'congelateur' ? '❄️ ' : ''}${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
+  const ligne = s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}" data-cherche="${esc(norm(`${s.nom} ${ING[s.ing]?.nom || ''}`))}">
+      <span class="nom">${estCongel(s.lieu) ? '❄️ ' : ''}${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
       <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption, s.lieu)}</button>`;
   const tri = `<div class="segments" role="group" aria-label="Trier le stock">${Object.entries(TRIS).map(([k, v]) =>
     `<button type="button" data-action="tri-stock" data-t="${k}" aria-pressed="${k === triStock}">${v}</button>`).join('')}</div>`;
@@ -494,7 +517,8 @@ function vueStock() {
       <label class="btn">📸 Photo de produits<input type="file" accept="image/*" multiple data-action="photos" hidden></label>
       <label class="btn">🧾 Importer un ticket<input type="file" accept="image/*,application/pdf" multiple data-action="ticket" hidden></label></div>
     <form class="ligne" data-form="rapide"><input name="texte" placeholder="Ajout rapide : 6 œufs, 500 g pâtes, 2 courgettes" autocomplete="off"><button class="btn">OK</button></form>
-    ${items.length ? `${tri}${lignes}` : `<div class="carte info"><h2>📋 Commence par l'inventaire</h2>
+    ${items.length ? `<input type="search" id="recherche-stock" value="${esc(rechercheStock)}" placeholder="🔍 Chercher un produit utilisé pour le retirer…" autocomplete="off" aria-label="Chercher dans le stock">
+      ${tri}<p class="discret" id="recherche-vide" hidden>Aucun produit ne correspond.</p>${lignes}` : `<div class="carte info"><h2>📋 Commence par l'inventaire</h2>
         <p>Avant d'importer tes tickets de caisse, ajoute ce que tu as <b>déjà</b> : placards, frigo, congélateur.
         Sinon l'appli croira qu'il te manque ces produits, et les menus comme la liste de courses seront faussés.</p>
         <p class="discret">Le plus rapide : l'ajout rapide ci-dessus, par lots (« 2 boîtes de thon, 1 kg riz, 6 œufs, beurre »), le scan des codes-barres,
@@ -564,6 +588,16 @@ function vueFoyer() {
   return `<section><h2>Qui mange ?</h2>${personnes || '<p class="discret">Personne pour l\'instant.</p>'}
       <button class="btn" data-action="editer-personne">＋ Ajouter une personne</button></section>
     ${vuePartage()}
+    <section class="carte"><h2>Endroits de rangement</h2>
+      <p class="discret">Cellier, deuxième congélateur, cave… Le type sert aux dates : au congélateur, la date est estimée à 6 mois.</p>
+      <div class="grille">${E.lieux.map(l => `<div class="ligne lieu">
+        <input value="${esc(l.nom)}" data-lieu="${l.id}" data-champ="nom" aria-label="Nom de l'endroit" autocomplete="off">
+        <select data-lieu="${l.id}" data-champ="type" aria-label="Type d'endroit" class="court-lieu">${Object.entries(TYPES_LIEU).map(([k, t]) =>
+          `<option value="${k}" ${k === l.type ? 'selected' : ''}>${t.icone} ${t.nom}</option>`).join('')}</select>
+        <button type="button" class="icone" aria-label="Supprimer ${esc(l.nom)}" data-action="suppr-lieu" data-id="${l.id}">✕</button></div>`).join('')}</div>
+      <form data-form="lieu" class="ligne"><input name="nom" placeholder="Nouvel endroit : cellier, congélateur de la grange…" autocomplete="off" required>
+        <select name="type" class="court-lieu">${Object.entries(TYPES_LIEU).map(([k, t]) => `<option value="${k}">${t.icone} ${t.nom}</option>`).join('')}</select>
+        <button class="btn">Ajouter</button></form></section>
     <section class="carte"><h2>Réglages des menus</h2>
       <form data-form="reglages" class="grille">
         <label>Nombre de jours <select name="jours">${[3, 4, 5, 7, 10, 14].map(n => `<option ${n === R.jours ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -689,7 +723,7 @@ async function traiterCode(code) {
 }
 /* ---------- Retrait du stock par scan ---------- */
 const parDate = (a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999');
-const descStock = s => [s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u), s.lieu ? LIEUX[s.lieu] : '',
+const descStock = s => [s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u), nomLieu(s.lieu),
   s.peremption ? new Date(s.peremption + 'T12:00').toLocaleDateString('fr-FR') : ''].filter(Boolean).join(' · ');
 const finRetrait = `<div class="barre"><button class="btn" data-action="fermer">Terminé</button>
   <button class="btn principal" data-action="scanner-retrait">📷 Scanner le suivant</button></div>`;
@@ -721,7 +755,8 @@ function proposerRetrait(id, nb = 1, code = '') {
     <form data-form="retrait" data-id="${s.id}" data-code="${esc(code)}" class="grille">
       ${aQuantite ? `<label>Quantité utilisée <span class="ligne"><input name="q" type="number" step="any" min="0" value="${+s.q}">
         <span>${esc(s.u)}</span></span></label><p class="discret">Laisse la quantité entière si tu as tout pris.</p>` : ''}
-      <div class="barre"><button type="button" class="btn" data-action="fermer">Annuler</button>
+      <div class="barre"><button type="button" class="btn" data-action="editer-stock" data-id="${s.id}">✏️ Modifier</button>
+      <button type="button" class="btn" data-action="fermer">Annuler</button>
       <button class="btn principal">Retirer du stock</button></div></form>`);
 }
 function analyserQuantite(s) {
@@ -843,7 +878,7 @@ function afficherTicket() {
 // Au congélateur, la date de l'étiquette ne vaut plus : on estime à partir de la date lue (ou d'aujourd'hui).
 function changerLieu(select) {
   const form = select.form;
-  const congel = select.value === 'congelateur';
+  const congel = estCongel(select.value);
   if (form.dataset.form === 'ticket') {
     document.getElementById('note-congel').hidden = !congel;
     form.querySelectorAll('input[data-imprimee]').forEach(inp => {
@@ -934,6 +969,14 @@ const actions = {
   'retirer-choix': el => proposerRetrait(el.dataset.id, 1, el.dataset.code),
   'editer-stock': el => editerStock(el.dataset.id),
   'tri-stock': el => { triStock = el.dataset.t; localStorage.setItem('au-fourneau-tri', triStock); rendre(); },
+  'suppr-lieu': el => {
+    const l = lieuDe(el.dataset.id);
+    if (!l) return;
+    const concernes = E.stock.filter(s => s.lieu === l.id);
+    if (concernes.length && !confirm(`Supprimer « ${l.nom} » ? ${concernes.length} produit${concernes.length > 1 ? 's passeront' : ' passera'} en « endroit non précisé ».`)) return;
+    concernes.forEach(s => { s.lieu = undefined; });
+    E.lieux = E.lieux.filter(x => x !== l); sauver(); rendre();
+  },
   'suppr-stock': el => { E.stock = E.stock.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
   'editer-personne': el => editerPersonne(el.dataset.id),
   'suppr-personne': el => { E.personnes = E.personnes.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
@@ -1031,6 +1074,11 @@ document.addEventListener('change', async e => {
     importerTicket(fichiers, true, 'photos');
   }
   if (el.name === 'lieu' && el.form) changerLieu(el);
+  if (el.dataset.lieu) {
+    const l = lieuDe(el.dataset.lieu);
+    const v = el.value.trim();
+    if (l && v) { l[el.dataset.champ] = v; sauver(); }
+  }
   if (el.dataset.action === 'photo-code' && el.files[0]) {
     const etat = document.getElementById('scan-etat');
     if (etat) etat.textContent = 'Lecture de la photo…';
@@ -1053,6 +1101,7 @@ document.addEventListener('input', e => {
     if (id && !sel.dataset.touche) { sel.value = id; el.form.elements.u.value = ING[id].unite; }
   }
   if (el.matches('select[name=ing]')) el.dataset.touche = '1';
+  if (el.id === 'recherche-stock') { rechercheStock = el.value; filtrerStock(); }
   if (el.matches('[data-filtre]')) {
     const q = norm(el.value);
     contenu.querySelectorAll('[data-nom]').forEach(b => { b.hidden = q && !b.dataset.nom.includes(q); });
@@ -1093,6 +1142,9 @@ document.addEventListener('submit', e => {
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
     toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);
+  } else if (type === 'lieu') {
+    const nom = f.get('nom').trim();
+    if (nom) { E.lieux.push({ id: uid(), nom, type: f.get('type') }); sauver(); rendre(); toast(`« ${nom} » ajouté`); }
   } else if (type === 'retrait') {
     const s = E.stock.find(x => x.id === form.dataset.id);
     if (!s) { fermer(); return toast('Ce produit a déjà été retiré.'); }
