@@ -50,16 +50,12 @@ async function alleger(fichier) {
   } catch { return fichier; }
 }
 
-const TICKET = `Tu lis des tickets de caisse de supermarché français (souvent E.Leclerc), avec leurs abréviations
-(ex. « CHIPO VOL X6 » = chipolatas de volaille x6, « EMMENT RAPE 200G » = emmental râpé 200 g).
+const LECTURE = `Tu lis des tickets de caisse de supermarché français (souvent E.Leclerc), avec leurs abréviations
+(ex. « CHIPO VOL X6 » = chipolatas de volaille x6, « EMMENT RAPE 200G » = emmental râpé 200 g),
+ainsi que des étiquettes de produits photographiés (poids net, dates, nom du produit).
 Tu réponds uniquement au format demandé : une ligne JSON par élément, sans aucun autre texte.`;
 
-/**
- * Lit un ou plusieurs fichiers (photos, captures ou PDF) d'un même ticket.
- * Les produits sont transmis un par un à surProduit pendant la lecture.
- */
-export async function lireTicket({ cle, fichiers, ingredients, surProduit, surEntete }) {
-  const client = await creerClient(cle);
+async function preparerBlocs(fichiers) {
   const blocs = [];
   for (const f of fichiers) {
     if (f.type === 'application/pdf') {
@@ -69,17 +65,57 @@ export async function lireTicket({ cle, fichiers, ingredients, surProduit, surEn
       blocs.push({ type: 'image', source: { type: 'base64', media_type: img.type || 'image/jpeg', data: await enBase64(img) } });
     }
   }
-  blocs.push({ type: 'text', text: `Voici un ticket de caisse${fichiers.length > 1 ? ' en plusieurs captures (attention aux lignes en double entre deux captures)' : ''}.
+  return blocs;
+}
+
+const listeIngredients = ingredients => `- "i" : l'identifiant le plus proche dans cette liste, ou null :
+${ingredients.map(i => `${i.id} (${i.nom})`).join(', ')}`;
+
+/**
+ * Lit un ou plusieurs fichiers (photos, captures ou PDF) d'un même ticket.
+ * Les produits sont transmis un par un à surProduit pendant la lecture.
+ */
+export async function lireTicket({ cle, fichiers, ingredients, surProduit, surEntete }) {
+  const consigne = `Voici un ticket de caisse${fichiers.length > 1 ? ' en plusieurs captures (attention aux lignes en double entre deux captures)' : ''}.
 Liste chaque produit acheté, dans l'ordre du ticket. Ignore totaux, remises, points fidélité, sacs et consignes.
 
 Réponds en JSON Lines, une ligne par élément, sans texte autour.
 Première ligne : {"m":"magasin","d":"AAAA-MM-JJ ou null"}
 Puis une ligne par produit : {"l":"libellé exact du ticket","n":"nom clair en français","i":"identifiant","q":500,"u":"g"}
-- "i" : l'identifiant le plus proche dans cette liste, ou null :
-${ingredients.map(i => `${i.id} (${i.nom})`).join(', ')}
+${listeIngredients(ingredients)}
 - "q" : quantité totale achetée (multiplicateurs et poids compris), null si inconnue
 - "u" : "g", "ml" ou "pièce"
-- ajoute "x":1 seulement pour un produit non alimentaire (hygiène, entretien…)` });
+- ajoute "x":1 seulement pour un produit non alimentaire (hygiène, entretien…)`;
+  const ticket = await lireEnFlux({ cle, fichiers, consigne, surProduit, surEntete });
+  if (!ticket.produits.length) throw new Error('Aucun produit trouvé sur ce ticket.');
+  return ticket;
+}
+
+/**
+ * Lit des photos de produits à la maison (étiquettes, congélateur, placard…) :
+ * nom, poids ou quantité, et date imprimée.
+ */
+export async function lirePhotos({ cle, fichiers, ingredients, surProduit }) {
+  const consigne = `Voici ${fichiers.length > 1 ? `${fichiers.length} photos` : 'une photo'} de produits alimentaires à la maison (étiquettes, frigo, congélateur, placard).
+Liste chaque produit distinct une seule fois, même s'il apparaît sur plusieurs photos. Plusieurs pièces identiques = une ligne avec la quantité totale.
+Lis le poids net ou la quantité sur l'étiquette quand c'est lisible ; sinon estime-la et ajoute "c":1.
+
+Réponds en JSON Lines, une ligne par produit, sans texte autour :
+{"l":"texte principal de l'étiquette","n":"nom clair en français","i":"identifiant","q":500,"u":"g","e":"AAAA-MM-JJ"}
+${listeIngredients(ingredients)}
+- "q" : quantité (poids net, volume ou nombre de pièces), null si impossible à estimer
+- "u" : "g", "ml" ou "pièce"
+- "e" : date imprimée (à consommer jusqu'au, DLUO, date d'emballage ou de congélation), null si aucune n'est lisible
+- ajoute "x":1 seulement pour un produit non alimentaire`;
+  const lecture = await lireEnFlux({ cle, fichiers, consigne, surProduit });
+  if (!lecture.produits.length) throw new Error('Aucun produit reconnu sur ces photos.');
+  return lecture;
+}
+
+async function lireEnFlux({ cle, fichiers, consigne, surProduit, surEntete }) {
+  const client = await creerClient(cle);
+  const blocs = await preparerBlocs(fichiers);
+  blocs.push({ type: 'text', text: consigne });
 
   const ticket = { magasin: null, date: null, produits: [] };
   let tampon = '';
@@ -89,7 +125,8 @@ ${ingredients.map(i => `${i.id} (${i.nom})`).join(', ')}
     let o;
     try { o = JSON.parse(ligne); } catch { return; }
     if ('m' in o || 'd' in o) { ticket.magasin = o.m || null; ticket.date = o.d || null; surEntete?.(ticket); return; }
-    const p = { libelle: o.l || '', nom: o.n || o.l || 'Produit', ingredient: o.i || null, quantite: o.q ?? null, unite: o.u || null, alimentaire: !o.x };
+    const p = { libelle: o.l || '', nom: o.n || o.l || 'Produit', ingredient: o.i || null, quantite: o.q ?? null, unite: o.u || null, alimentaire: !o.x,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(o.e || '') ? o.e : null, estime: !!o.c };
     ticket.produits.push(p);
     surProduit?.(p, ticket.produits.length - 1);
   };
@@ -100,7 +137,7 @@ ${ingredients.map(i => `${i.id} (${i.nom})`).join(', ')}
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     output_config: { effort: 'low' },
-    system: TICKET,
+    system: LECTURE,
     messages: [{ role: 'user', content: blocs }],
   });
   flux.on('text', morceau => {
@@ -110,8 +147,7 @@ ${ingredients.map(i => `${i.id} (${i.nom})`).join(', ')}
   });
   const fin = await flux.finalMessage();
   traiterLigne(tampon);
-  if (fin.stop_reason === 'refusal') throw new Error('L\'IA a refusé de lire ce ticket. Réessaie.');
-  if (!ticket.produits.length) throw new Error('Aucun produit trouvé sur ce ticket.');
+  if (fin.stop_reason === 'refusal') throw new Error('L\'IA a refusé de lire ces images. Réessaie.');
   return ticket;
 }
 

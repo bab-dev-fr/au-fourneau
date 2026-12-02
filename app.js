@@ -1,5 +1,5 @@
 import { ouvrirScanner, lireImage, produitOFF } from './scan.js';
-import { recettesIA, lireTicket } from './ia.js';
+import { recettesIA, lireTicket, lirePhotos } from './ia.js';
 import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
@@ -115,9 +115,20 @@ function arrondiAchat(q, u) {
   if (u === 'g' || u === 'ml') return q <= 50 ? Math.ceil(q / 10) * 10 : Math.ceil(q / 50) * 50;
   return Math.ceil(q - 0.01);
 }
-function badgePeremption(date) {
+const LIEUX = { frigo: 'Frigo', congelateur: '❄️ Congélateur', placard: 'Placard' };
+const MOIS_CONGEL = 6;
+function plusMois(date, n) {
+  const d = date ? new Date(date + 'T12:00') : new Date();
+  d.setMonth(d.getMonth() + n);
+  return d.toISOString().slice(0, 10);
+}
+const optionsLieux = (lieu, vide) => `<option value="">${vide}</option>` +
+  Object.entries(LIEUX).map(([k, v]) => `<option value="${k}" ${k === lieu ? 'selected' : ''}>${v}</option>`).join('');
+function badgePeremption(date, lieu) {
   if (!date) return '';
   const j = joursAvant(date);
+  // Au congélateur, la date est une estimation de qualité : on ne parle pas de « périmé ».
+  if (lieu === 'congelateur' && j <= 0) return '<span class="badge orange">à finir</span>';
   if (j < 0) return '<span class="badge rouge">périmé</span>';
   if (j === 0) return '<span class="badge rouge">aujourd\'hui</span>';
   if (j <= 3) return `<span class="badge orange">J-${j}</span>`;
@@ -442,16 +453,18 @@ function vueCourses() {
 function vueStock() {
   const items = [...E.stock].sort((a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999') || a.nom.localeCompare(b.nom));
   const lignes = items.map(s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}">
-      <span class="nom">${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
-      <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption)}</button>`).join('');
+      <span class="nom">${s.lieu === 'congelateur' ? '❄️ ' : ''}${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
+      <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption, s.lieu)}</button>`).join('');
   return `<div class="barre"><button class="btn principal" data-action="scanner">📷 Scanner un code-barres</button>
       <button class="btn" data-action="editer-stock">＋ Ajouter</button>
+      <label class="btn">📸 Photo de produits<input type="file" accept="image/*" multiple data-action="photos" hidden></label>
       <label class="btn">🧾 Importer un ticket<input type="file" accept="image/*,application/pdf" multiple data-action="ticket" hidden></label></div>
     <form class="ligne" data-form="rapide"><input name="texte" placeholder="Ajout rapide : 6 œufs, 500 g pâtes, 2 courgettes" autocomplete="off"><button class="btn">OK</button></form>
     ${items.length ? `<div class="liste">${lignes}</div>` : `<div class="carte info"><h2>📋 Commence par l'inventaire</h2>
         <p>Avant d'importer tes tickets de caisse, ajoute ce que tu as <b>déjà</b> : placards, frigo, congélateur.
         Sinon l'appli croira qu'il te manque ces produits, et les menus comme la liste de courses seront faussés.</p>
-        <p class="discret">Le plus rapide : l'ajout rapide ci-dessus, par lots (« 2 boîtes de thon, 1 kg riz, 6 œufs, beurre »), et le scan pour le reste.
+        <p class="discret">Le plus rapide : l'ajout rapide ci-dessus, par lots (« 2 boîtes de thon, 1 kg riz, 6 œufs, beurre »), le scan des codes-barres,
+        et 📸 Photo de produits pour ce qui n'en a pas (viandes congelées, étiquettes de boucherie…).
         Ensuite, chaque ticket importé ajoutera simplement tes nouvelles courses.</p></div>`}`;
 }
 
@@ -593,7 +606,8 @@ function editerStock(id, prerempli) {
       <label>Ingrédient reconnu <select name="ing">${optionsIngredients(s.ing)}</select></label>
       <div class="ligne"><label>Quantité <input name="q" type="number" step="any" min="0" value="${s.q ?? ''}" placeholder="?"></label>
       <label>Unité <select name="u">${unites.map(u => `<option ${u === s.u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
-      <label>À consommer avant <input name="peremption" type="date" value="${s.peremption || ''}"></label>
+      <div class="ligne"><label>Rangé au <select name="lieu">${optionsLieux(s.lieu, '—')}</select></label>
+      <label>À consommer avant <input name="peremption" type="date" value="${s.peremption || ''}"></label></div>
       <div class="barre">${id ? '<button type="button" class="btn danger" data-action="suppr-stock" data-id="' + id + '">Supprimer</button>' : ''}
         <button type="button" class="btn" data-action="fermer">Annuler</button><button class="btn principal">Enregistrer</button></div>
     </form>`);
@@ -678,10 +692,12 @@ function messageErreurIA(e, defaut) {
 let ticketLu = null;
 let fichiersEnAttente = null;
 const SEUIL_INVENTAIRE = 20;
-async function importerTicket(fichiers, conseilVu = false) {
-  fichiers = fichiers.filter(f => f.type === 'application/pdf' || f.type.startsWith('image/'));
-  if (!fichiers.length) return toast('Je n\'ai reçu ni image ni PDF de ticket.');
-  if (!conseilVu && !E.reglages.inventaireFait && E.stock.length < SEUIL_INVENTAIRE) {
+let modeLecture = 'ticket';
+async function importerTicket(fichiers, conseilVu = false, mode = 'ticket') {
+  const photos = mode === 'photos';
+  fichiers = fichiers.filter(f => f.type.startsWith('image/') || (!photos && f.type === 'application/pdf'));
+  if (!fichiers.length) return toast(photos ? 'Aucune photo reçue.' : 'Je n\'ai reçu ni image ni PDF de ticket.');
+  if (!photos && !conseilVu && !E.reglages.inventaireFait && E.stock.length < SEUIL_INVENTAIRE) {
     fichiersEnAttente = fichiers;
     return ouvrir(`<h2>📋 As-tu fait l'inventaire ?</h2>
       <p>Ton stock ne contient que ${E.stock.length} produit${E.stock.length > 1 ? 's' : ''}. L'idéal est d'abord d'ajouter ce que tu as <b>déjà</b>
@@ -692,17 +708,18 @@ async function importerTicket(fichiers, conseilVu = false) {
       <button class="btn principal" data-action="importer-quand-meme">Importer le ticket</button></div>`);
   }
   if (!E.reglages.cleApi) {
-    return ouvrir(`<h2>🧾 Ticket reçu</h2><p>Pour lire les tickets, l'appli a besoin d'une clé API Anthropic (quelques centimes par ticket, un peu plus pour un très long ticket).</p>
+    return ouvrir(`<h2>${photos ? '📸 Photos reçues' : '🧾 Ticket reçu'}</h2><p>Pour lire les ${photos ? 'photos' : 'tickets'}, l'appli a besoin d'une clé API Anthropic (quelques centimes par lecture, un peu plus pour un très long ticket).</p>
       <p class="discret">Crée-la sur console.anthropic.com, puis colle-la dans l'onglet Foyer.</p>
       <div class="barre"><button class="btn principal" data-action="onglet-fermer" data-o="foyer">Aller dans Foyer</button><button class="btn" data-action="fermer">Plus tard</button></div>`);
   }
-  ouvrir(`<h2>🧾 Lecture du ticket…</h2>
+  modeLecture = mode;
+  ouvrir(`<h2>${photos ? '📸 Lecture des photos…' : '🧾 Lecture du ticket…'}</h2>
     <p class="discret" id="lecture-etat">Envoi de ${fichiers.length} fichier${fichiers.length > 1 ? 's' : ''}… Les produits vont s'afficher au fur et à mesure.</p>
     <ul class="lecture" id="lecture-liste"></ul>`);
   const etat = () => document.getElementById('lecture-etat');
   const listeEl = () => document.getElementById('lecture-liste');
   try {
-    ticketLu = await lireTicket({
+    ticketLu = await (photos ? lirePhotos : lireTicket)({
       cle: E.reglages.cleApi, fichiers, ingredients: INGREDIENTS.map(i => ({ id: i.id, nom: i.nom })),
       surEntete: t => { if (etat()) etat().textContent = `${t.magasin || 'Ticket'} : lecture des produits…`; },
       surProduit: (p, i) => {
@@ -717,11 +734,12 @@ async function importerTicket(fichiers, conseilVu = false) {
     });
     afficherTicket();
   } catch (e) {
-    ouvrir(`<h2>Oups</h2><p>${esc(messageErreurIA(e, 'Le ticket n\'a pas pu être lu.'))}</p><div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);
+    ouvrir(`<h2>Oups</h2><p>${esc(messageErreurIA(e, photos ? 'Les photos n\'ont pas pu être lues.' : 'Le ticket n\'a pas pu être lu.'))}</p><div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);
   }
 }
 function afficherTicket() {
   const unites = ['g', 'ml', 'pièce', 'tranche', 'gousse'];
+  const photos = modeLecture === 'photos';
   const produits = ticketLu.produits;
   const nbAlim = produits.filter(p => p.alimentaire !== false).length;
   const lignes = produits.map((p, i) => {
@@ -730,17 +748,38 @@ function afficherTicket() {
     return `<fieldset class="produit ${p.alimentaire === false ? 'non-alim' : ''}">
       <label class="case"><input type="checkbox" name="garder" value="${i}" ${p.alimentaire === false ? '' : 'checked'}>
         <input name="nom-${i}" value="${esc(p.nom || p.libelle)}" aria-label="Nom du produit"></label>
-      <p class="discret">${esc(p.libelle || '')}</p>
+      <p class="discret">${esc(p.libelle || '')}${p.estime ? ' · quantité estimée' : ''}${p.date ? ' · date lue : ' + esc(new Date(p.date + 'T12:00').toLocaleDateString('fr-FR')) : ''}</p>
       <div class="ligne"><select name="ing-${i}" aria-label="Ingrédient">${optionsIngredients(ing)}</select>
         <input name="q-${i}" type="number" step="any" min="0" value="${p.quantite ?? ''}" placeholder="?" aria-label="Quantité" class="court">
         <select name="u-${i}" aria-label="Unité" class="court">${unites.map(x => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <label class="date-produit">À consommer avant <input name="e-${i}" type="date" value="${p.date || ''}" data-imprimee="${p.date || ''}"></label>
     </fieldset>`;
   }).join('');
-  ouvrir(`<h2>🧾 ${esc(ticketLu.magasin || 'Ticket')}${ticketLu.date ? ' · ' + esc(new Date(ticketLu.date).toLocaleDateString('fr-FR')) : ''}</h2>
+  const titre = photos ? '📸 Produits photographiés'
+    : `🧾 ${esc(ticketLu.magasin || 'Ticket')}${ticketLu.date ? ' · ' + esc(new Date(ticketLu.date).toLocaleDateString('fr-FR')) : ''}`;
+  ouvrir(`<h2>${titre}</h2>
     <p class="discret">${produits.length} produit${produits.length > 1 ? 's' : ''} lu${produits.length > 1 ? 's' : ''}, ${nbAlim} pour la cuisine. Vérifie, décoche ce qui ne va pas dans les réserves, puis valide.</p>
-    <form data-form="ticket" class="grille">${lignes}
+    <form data-form="ticket" class="grille">
+      <label>Tout est rangé au <select name="lieu" data-base="${esc(ticketLu.date || '')}">${optionsLieux('', photos ? 'Choisir…' : 'Selon le produit')}</select></label>
+      <p class="discret" id="note-congel" hidden>❄️ Une fois congelé, la date de l'étiquette ne compte plus : l'appli estime ${MOIS_CONGEL} mois après la date lue (ou à partir d'aujourd'hui). Modifie-la si tu connais la vraie date de congélation.</p>
+      ${lignes}
       <div class="barre collante-modale"><button type="button" class="btn" data-action="fermer">Annuler</button>
       <button class="btn principal">Ajouter au stock</button></div></form>`);
+}
+// Au congélateur, la date de l'étiquette ne vaut plus : on estime à partir de la date lue (ou d'aujourd'hui).
+function changerLieu(select) {
+  const form = select.form;
+  const congel = select.value === 'congelateur';
+  if (form.dataset.form === 'ticket') {
+    document.getElementById('note-congel').hidden = !congel;
+    form.querySelectorAll('input[data-imprimee]').forEach(inp => {
+      const lue = inp.dataset.imprimee;
+      inp.value = congel ? plusMois(lue || select.dataset.base || '', MOIS_CONGEL) : lue;
+    });
+  } else if (form.dataset.form === 'stock' && congel) {
+    form.elements.peremption.value = plusMois('', MOIS_CONGEL);
+    toast(`Date estimée : congelé aujourd'hui + ${MOIS_CONGEL} mois`);
+  }
 }
 async function partageRecu() {
   const params = new URLSearchParams(location.search);
@@ -910,6 +949,11 @@ document.addEventListener('change', async e => {
     const fichiers = [...el.files]; el.value = '';
     importerTicket(fichiers);
   }
+  if (el.dataset.action === 'photos' && el.files.length) {
+    const fichiers = [...el.files]; el.value = '';
+    importerTicket(fichiers, true, 'photos');
+  }
+  if (el.name === 'lieu' && el.form) changerLieu(el);
   if (el.dataset.action === 'photo-code' && el.files[0]) {
     const etat = document.getElementById('scan-etat');
     if (etat) etat.textContent = 'Lecture de la photo…';
@@ -951,7 +995,7 @@ document.addEventListener('submit', e => {
     const inconnus = items.filter(i => !i.ing).length;
     toast(`${items.length} ajouté${items.length > 1 ? 's' : ''}${inconnus ? ` (${inconnus} non reconnu${inconnus > 1 ? 's' : ''} : touche pour préciser)` : ''}`);
   } else if (type === 'stock') {
-    const data = { nom: f.get('nom').trim(), ing: f.get('ing') || null, q: f.get('q') === '' ? null : +f.get('q'), u: f.get('u'), peremption: f.get('peremption'), code: f.get('code') || undefined };
+    const data = { nom: f.get('nom').trim(), ing: f.get('ing') || null, q: f.get('q') === '' ? null : +f.get('q'), u: f.get('u'), peremption: f.get('peremption'), lieu: f.get('lieu') || undefined, code: f.get('code') || undefined };
     const id = form.dataset.id;
     const existant = id && E.stock.find(x => x.id === id);   // peut avoir été supprimé entre-temps sur un autre téléphone
     if (existant) Object.assign(existant, data); else E.stock.push({ id: id || uid(), ...data });
@@ -968,7 +1012,7 @@ document.addEventListener('submit', e => {
     for (const i of garder) {
       const q = f.get(`q-${i}`);
       E.stock.push({ id: uid(), nom: f.get(`nom-${i}`).trim() || 'Produit', ing: f.get(`ing-${i}`) || null,
-        q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: '' });
+        q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: f.get(`e-${i}`) || '', lieu: f.get('lieu') || undefined });
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
     toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);

@@ -30,6 +30,9 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 - **Tickets de caisse** : partager un ticket (PDF ou capture d'écran, par ex. depuis Mon E.Leclerc)
   vers l'appli installée sur Android, ou bouton « Importer un ticket ». L'IA lit le ticket,
   on vérifie la liste, et les produits entrent dans le stock (clé API nécessaire).
+- **Photo de produits** : photographier des étiquettes (viandes congelées, boucherie, placards).
+  L'IA lit nom, poids et date imprimée. Rangé au congélateur, la date devient une estimation
+  (date lue + 6 mois, modifiable) et le produit est marqué ❄️.
 - **Idées** : recettes et modèles d'improvisation (omelette, poêlée, salade, velouté, wraps, tartines)
   avec ce qui n'est pas réservé aux menus. Option IA (Claude) avec une clé API Anthropic.
 
