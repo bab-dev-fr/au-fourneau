@@ -448,7 +448,11 @@ function vueStock() {
       <button class="btn" data-action="editer-stock">＋ Ajouter</button>
       <label class="btn">🧾 Importer un ticket<input type="file" accept="image/*,application/pdf" multiple data-action="ticket" hidden></label></div>
     <form class="ligne" data-form="rapide"><input name="texte" placeholder="Ajout rapide : 6 œufs, 500 g pâtes, 2 courgettes" autocomplete="off"><button class="btn">OK</button></form>
-    ${items.length ? `<div class="liste">${lignes}</div>` : '<div class="vide"><p>Ton stock est vide. Scanne tes produits ou utilise l\'ajout rapide.</p></div>'}`;
+    ${items.length ? `<div class="liste">${lignes}</div>` : `<div class="carte info"><h2>📋 Commence par l'inventaire</h2>
+        <p>Avant d'importer tes tickets de caisse, ajoute ce que tu as <b>déjà</b> : placards, frigo, congélateur.
+        Sinon l'appli croira qu'il te manque ces produits, et les menus comme la liste de courses seront faussés.</p>
+        <p class="discret">Le plus rapide : l'ajout rapide ci-dessus, par lots (« 2 boîtes de thon, 1 kg riz, 6 œufs, beurre »), et le scan pour le reste.
+        Ensuite, chaque ticket importé ajoutera simplement tes nouvelles courses.</p></div>`}`;
 }
 
 function carteIdee(idee, i, reste) {
@@ -672,11 +676,23 @@ function messageErreurIA(e, defaut) {
 
 /* ---------- Import de tickets de caisse ---------- */
 let ticketLu = null;
-async function importerTicket(fichiers) {
+let fichiersEnAttente = null;
+const SEUIL_INVENTAIRE = 20;
+async function importerTicket(fichiers, conseilVu = false) {
   fichiers = fichiers.filter(f => f.type === 'application/pdf' || f.type.startsWith('image/'));
   if (!fichiers.length) return toast('Je n\'ai reçu ni image ni PDF de ticket.');
+  if (!conseilVu && !E.reglages.inventaireFait && E.stock.length < SEUIL_INVENTAIRE) {
+    fichiersEnAttente = fichiers;
+    return ouvrir(`<h2>📋 As-tu fait l'inventaire ?</h2>
+      <p>Ton stock ne contient que ${E.stock.length} produit${E.stock.length > 1 ? 's' : ''}. L'idéal est d'abord d'ajouter ce que tu as <b>déjà</b>
+      (placards, frigo, congélateur) : le ticket n'ajoute que tes nouvelles courses.</p>
+      <p class="discret">Sans inventaire, l'appli croira qu'il te manque des produits que tu as, et les menus comme la liste de courses seront faussés.</p>
+      <label class="case"><input type="checkbox" id="inventaire-fait"> C'est fait, ne plus me le rappeler</label>
+      <div class="barre"><button class="btn" data-action="inventaire-dabord">Faire l'inventaire d'abord</button>
+      <button class="btn principal" data-action="importer-quand-meme">Importer le ticket</button></div>`);
+  }
   if (!E.reglages.cleApi) {
-    return ouvrir(`<h2>🧾 Ticket reçu</h2><p>Pour lire les tickets, l'appli a besoin d'une clé API Anthropic (environ 1 à 2 centimes par ticket).</p>
+    return ouvrir(`<h2>🧾 Ticket reçu</h2><p>Pour lire les tickets, l'appli a besoin d'une clé API Anthropic (quelques centimes par ticket, un peu plus pour un très long ticket).</p>
       <p class="discret">Crée-la sur console.anthropic.com, puis colle-la dans l'onglet Foyer.</p>
       <div class="barre"><button class="btn principal" data-action="onglet-fermer" data-o="foyer">Aller dans Foyer</button><button class="btn" data-action="fermer">Plus tard</button></div>`);
   }
@@ -815,6 +831,15 @@ const actions = {
     toast('Bon appétit ! Le stock a été mis à jour.');
   },
   ia: () => demanderIA(),
+  'inventaire-dabord': () => {
+    fichiersEnAttente = null; fermer(); onglet = 'stock'; rendre(); scrollTo(0, 0);
+    toast('Ajoute ce que tu as déjà, puis repartage ton ticket');
+  },
+  'importer-quand-meme': () => {
+    if (document.getElementById('inventaire-fait')?.checked) { E.reglages.inventaireFait = true; sauver(); }
+    const f = fichiersEnAttente; fichiersEnAttente = null;
+    if (f) importerTicket(f, true);
+  },
   'voir-ia': el => ouvrir(htmlRecette(recetteIA(+el.dataset.i), `<button class="btn principal" data-action="cuisiner-ia" data-i="${el.dataset.i}">Je le cuisine</button>`)),
   'cuisiner-ia': el => {
     const r = ideesIA[+el.dataset.i];
