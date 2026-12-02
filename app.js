@@ -1,5 +1,6 @@
 import { ouvrirScanner, lireImage, produitOFF } from './scan.js';
 import { recettesIA, lireTicket } from './ia.js';
+import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
@@ -24,9 +25,46 @@ function charger() {
   } catch { /* stockage indisponible */ }
   return defaut();
 }
-function sauver() {
+function sauverLocal() {
   try { localStorage.setItem(CLE, JSON.stringify(E)); } catch { toast('Impossible d\'enregistrer sur cet appareil'); }
 }
+function sauver() {
+  sauverLocal();
+  sync?.signaler();
+}
+
+/* ---------- Partage familial ---------- */
+const COLLECTIONS = { stock: 'stock', personne: 'personnes', extra: 'extras' };
+function elementsPartages() {
+  const o = {};
+  for (const [type, col] of Object.entries(COLLECTIONS)) for (const x of E[col]) o[`${type}:${x.id}`] = x;
+  if (E.menu) o.menu = E.menu;
+  if (Object.keys(E.coches).length) o.coches = E.coches;
+  const { cleApi, ...reglages } = E.reglages;   // la clé API reste sur chaque téléphone
+  o.reglages = reglages;
+  return o;
+}
+function appliquerDistant(changements) {
+  for (const { cle, donnees } of changements) {
+    const [type, id] = cle.split(':');
+    const col = COLLECTIONS[type];
+    if (col) {
+      const i = E[col].findIndex(x => x.id === id);
+      if (donnees == null) { if (i >= 0) E[col].splice(i, 1); }
+      else if (i >= 0) E[col][i] = donnees; else E[col].push(donnees);
+    } else if (cle === 'menu') E.menu = donnees || null;
+    else if (cle === 'coches') E.coches = donnees || {};
+    else if (cle === 'reglages' && donnees) E.reglages = { ...E.reglages, ...donnees, cleApi: E.reglages.cleApi };
+  }
+  sauverLocal();
+  rendreSiPossible();
+}
+let etatSync = 'ok';
+const sync = syncDisponible() ? creerSync({
+  lireLocal: elementsPartages,
+  appliquer: appliquerDistant,
+  surEtat: e => { const avant = etatSync; etatSync = e; if (avant !== e && onglet === 'foyer') rendreSiPossible(); },
+}) : null;
 
 /* ---------- Utilitaires ---------- */
 function norm(s) {
@@ -334,6 +372,15 @@ function ideesModeles(reste) {
 const vue = document.getElementById('vue');
 const TITRES = { menus: 'Menus de la semaine', courses: 'Liste de courses', stock: 'Mes réserves', idees: 'Idées avec les restes', foyer: 'Le foyer' };
 
+// Ne pas effacer ce que quelqu'un est en train de taper quand une mise à jour arrive.
+let rendreEnAttente = false;
+function rendreSiPossible() {
+  const a = document.activeElement;
+  if (a && vue.contains(a) && a.matches('input, select, textarea')) { rendreEnAttente = true; return; }
+  rendre();
+}
+vue.addEventListener('focusout', () => { if (rendreEnAttente) { rendreEnAttente = false; setTimeout(rendreSiPossible, 0); } });
+
 function rendre() {
   document.getElementById('titre').textContent = TITRES[onglet];
   document.querySelectorAll('.onglets button').forEach(b => b.classList.toggle('actif', b.dataset.onglet === onglet));
@@ -432,6 +479,32 @@ function vueIdees() {
     ${ideesCourantes.length ? ideesCourantes.map((x, i) => carteIdee(x, i, reste)).join('') : '<div class="carte info">Pas assez d\'ingrédients compatibles pour une idée. Essaie l\'IA ou ajoute quelques produits.</div>'}`;
 }
 
+const formaterCode = c => (c || '').match(/.{1,4}/g)?.join('-') || '';
+function lienInvitation(code) { return `${location.origin}${location.pathname}?foyer=${encodeURIComponent(code)}`; }
+function vuePartage() {
+  if (!sync) return '';
+  const f = sync.foyer();
+  if (!f) {
+    return `<section class="carte"><h2>👨‍👩‍👧 Partage familial</h2>
+      <p class="discret">Stock, menus et liste de courses partagés entre les téléphones du foyer : ce que l'un scanne ou range apparaît chez les autres.</p>
+      <div class="barre"><button class="btn principal" data-action="creer-foyer">Créer le foyer partagé</button></div>
+      <form data-form="rejoindre" class="ligne"><input name="code" placeholder="Code reçu : XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters"><button class="btn">Rejoindre</button></form></section>`;
+  }
+  const libelle = { ok: '🟢 Synchronisé', 'hors-ligne': '🟠 Hors ligne : synchro au retour du réseau', erreur: '🔴 Synchro en échec, nouvel essai bientôt' }[etatSync] || '';
+  return `<section class="carte"><h2>👨‍👩‍👧 Partage familial</h2>
+    <p>Code du foyer : <b class="code">${esc(formaterCode(f.code))}</b></p>
+    <p class="discret">${libelle}</p>
+    <div class="barre"><button class="btn principal" data-action="inviter">📤 Inviter quelqu'un</button>
+    <button class="btn danger" data-action="quitter-foyer">Quitter</button></div></section>`;
+}
+function confirmerRejoindre(code) {
+  const vide = !E.stock.length && !E.personnes.length && !E.menu;
+  ouvrir(`<h2>👨‍👩‍👧 Rejoindre le foyer</h2><p>Code : <b class="code">${esc(formaterCode(code.toUpperCase().replace(/[^A-Z0-9]/g, '')))}</b></p>
+    ${vide ? '' : '<p class="alerte">⚠ Le stock, les personnes et les menus de ce téléphone seront remplacés par ceux du foyer.</p>'}
+    <div class="barre"><button class="btn" data-action="fermer">Annuler</button>
+    <button class="btn principal" data-action="rejoindre" data-code="${esc(code)}">Rejoindre</button></div>`);
+}
+
 function vueFoyer() {
   const R = E.reglages;
   const personnes = E.personnes.map(p => `<button class="carte personne" data-action="editer-personne" data-id="${p.id}">
@@ -439,6 +512,7 @@ function vueFoyer() {
       ${p.aime?.length ? `<p>❤ ${esc(p.aime.join(', '))}</p>` : ''}${p.naimePas?.length ? `<p>✗ ${esc(p.naimePas.join(', '))}</p>` : ''}</button>`).join('');
   return `<section><h2>Qui mange ?</h2>${personnes || '<p class="discret">Personne pour l\'instant.</p>'}
       <button class="btn" data-action="editer-personne">＋ Ajouter une personne</button></section>
+    ${vuePartage()}
     <section class="carte"><h2>Réglages des menus</h2>
       <form data-form="reglages" class="grille">
         <label>Nombre de jours <select name="jours">${[3, 4, 5, 7, 10, 14].map(n => `<option ${n === R.jours ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -748,6 +822,36 @@ const actions = {
     ideesIA.splice(+el.dataset.i, 1); sauver(); fermer(); rendre();
     toast('Bon appétit ! Vérifie les quantités restantes dans le stock.');
   },
+  'creer-foyer': async el => {
+    el.disabled = true; el.textContent = 'Création…';
+    try { await sync.creer(); rendre(); toast('Foyer créé ! Invite maintenant ta famille.'); }
+    catch (e) { el.disabled = false; el.textContent = 'Créer le foyer partagé'; toast('Création impossible : ' + (e.message || 'réseau ?')); }
+  },
+  rejoindre: async el => {
+    el.disabled = true; el.textContent = 'Connexion…';
+    try {
+      await sync.rejoindre(el.dataset.code, () => {
+        E.stock = []; E.personnes = []; E.extras = []; E.menu = null; E.coches = {};
+        sauverLocal();
+      });
+      fermer(); onglet = 'foyer'; rendre(); toast('Bienvenue dans le foyer !');
+    } catch (e) {
+      el.disabled = false; el.textContent = 'Rejoindre';
+      toast(e.message || 'Impossible de rejoindre le foyer.');
+    }
+  },
+  inviter: async () => {
+    const f = sync.foyer(), lien = lienInvitation(f.code);
+    const texte = `Rejoins notre foyer sur Au fourneau pour partager le stock et la liste de courses : ${lien}\n(code : ${formaterCode(f.code)})`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Au fourneau', text: texte });
+      else { await navigator.clipboard.writeText(texte); toast('Invitation copiée'); }
+    } catch { /* partage annulé */ }
+  },
+  'quitter-foyer': async () => {
+    if (!confirm('Quitter le foyer partagé ? Ce téléphone garde une copie des données, mais ne recevra plus les mises à jour.')) return;
+    await sync.quitter(); rendre(); toast('Tu as quitté le foyer');
+  },
   exporter: () => {
     const { cleApi, ...reglages } = E.reglages;
     const blob = new Blob([JSON.stringify({ ...E, reglages }, null, 2)], { type: 'application/json' });
@@ -820,13 +924,15 @@ document.addEventListener('submit', e => {
   } else if (type === 'stock') {
     const data = { nom: f.get('nom').trim(), ing: f.get('ing') || null, q: f.get('q') === '' ? null : +f.get('q'), u: f.get('u'), peremption: f.get('peremption'), code: f.get('code') || undefined };
     const id = form.dataset.id;
-    if (id) Object.assign(E.stock.find(x => x.id === id), data); else E.stock.push({ id: uid(), ...data });
+    const existant = id && E.stock.find(x => x.id === id);   // peut avoir été supprimé entre-temps sur un autre téléphone
+    if (existant) Object.assign(existant, data); else E.stock.push({ id: id || uid(), ...data });
     sauver(); fermer(); rendre();
   } else if (type === 'personne') {
     const coupe = s => s.split(',').map(x => x.trim()).filter(Boolean);
     const data = { nom: f.get('nom').trim(), regime: f.get('regime'), allergies: f.getAll('allergie'), aime: coupe(f.get('aime')), naimePas: coupe(f.get('naimePas')) };
     const id = form.dataset.id;
-    if (id) Object.assign(E.personnes.find(x => x.id === id), data); else E.personnes.push({ id: uid(), ...data });
+    const existante = id && E.personnes.find(x => x.id === id);
+    if (existante) Object.assign(existante, data); else E.personnes.push({ id: id || uid(), ...data });
     sauver(); fermer(); rendre();
   } else if (type === 'ticket') {
     const garder = f.getAll('garder');
@@ -837,6 +943,9 @@ document.addEventListener('submit', e => {
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
     toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);
+  } else if (type === 'rejoindre') {
+    const code = f.get('code').trim();
+    if (code) confirmerRejoindre(code);
   } else if (type === 'cle') {
     E.reglages.cleApi = f.get('cle').trim(); sauver(); toast(E.reglages.cleApi ? 'Clé enregistrée sur cet appareil' : 'Clé retirée');
   } else if (type === 'code') {
@@ -859,3 +968,12 @@ function toast(msg) {
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 rendre();
 partageRecu();
+if (sync) {
+  const invitation = new URLSearchParams(location.search).get('foyer');
+  if (invitation) {
+    history.replaceState(null, '', location.pathname);
+    if (sync.foyer()?.code === invitation.toUpperCase()) toast('Tu fais déjà partie de ce foyer');
+    else { onglet = 'foyer'; rendre(); confirmerRejoindre(invitation); }
+  }
+  sync.demarrer();
+}

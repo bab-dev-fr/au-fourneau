@@ -148,6 +148,7 @@ details summary { cursor: pointer; }
 .lecture li.non-alim { color: var(--discret); }
 @keyframes arrivee { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .lecture li { animation: none; } }
+.code { font-family: ui-monospace, monospace; letter-spacing: .06em; font-size: 1.1rem; }
 .produit { display: grid; gap: 4px; }
 .produit .case { margin: 0; width: 100%; }
 .produit .case input:not([type=checkbox]) { flex: 1; font-weight: 600; }

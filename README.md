@@ -33,7 +33,17 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 - **Idées** : recettes et modèles d'improvisation (omelette, poêlée, salade, velouté, wraps, tartines)
   avec ce qui n'est pas réservé aux menus. Option IA (Claude) avec une clé API Anthropic.
 
-Les données restent dans le navigateur (export/import JSON dans Foyer).
+- **Partage familial** (Foyer) : un foyer partagé via Supabase, rejoint par code ou lien d'invitation.
+  Stock, personnes, menus et liste sont synchronisés en temps réel, élément par élément ; hors ligne,
+  les modifications partent au retour du réseau. La clé API IA reste propre à chaque téléphone.
+
+Sans foyer partagé, les données restent dans le navigateur (export/import JSON dans Foyer).
+
+## Supabase
+
+- `supabase.sql` : tables, règles de sécurité (RLS) et fonctions, à exécuter une fois dans le SQL Editor.
+- Activer « Allow anonymous sign-ins » dans Authentication.
+- `config.js` : URL du projet et clé *publishable* (publiques par conception). Jamais la clé secrète.
 
 ## Fichiers
 
