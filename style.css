@@ -165,3 +165,9 @@ details summary { cursor: pointer; }
 .segments button + button { border-left: 1px solid var(--bord); }
 .segments button[aria-pressed=true] { background: var(--accent); color: var(--accent-texte); font-weight: 600; }
 .rayon h2 .compte { font-weight: 400; opacity: .8; }
+details.groupe > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+details.groupe > summary::-webkit-details-marker { display: none; }
+details.groupe > summary::before { content: '▸'; color: var(--discret); transition: transform .15s; margin-top: 16px; }
+details.groupe[open] > summary::before { transform: rotate(90deg); }
+details.groupe > summary h2 { flex: 1; }
+@media (prefers-reduced-motion: reduce) { details.groupe > summary::before { transition: none; } }

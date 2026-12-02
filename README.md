@@ -27,7 +27,8 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 - **Courses** : ingrédients des menus moins le stock, par rayon. Les articles cochés
   peuvent être rangés dans le stock d'un geste.
 - **Stock** : scan (Open Food Facts), ajout rapide (« 6 œufs, 500 g pâtes »), dates de péremption,
-  tri par date, par type de produit ou par endroit (frigo, congélateur, placard).
+  tri par date, par type de produit ou par endroit (frigo, congélateur, placard), groupes repliables.
+  « Retirer en scannant » : scanner un produit qu'on sort pour le retirer (tout ou en partie).
 - **Tickets de caisse** : partager un ticket (PDF ou capture d'écran, par ex. depuis Mon E.Leclerc)
   vers l'appli installée sur Android, ou bouton « Importer un ticket ». L'IA lit le ticket,
   on vérifie la liste, et les produits entrent dans le stock (clé API nécessaire).

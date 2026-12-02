@@ -460,15 +460,23 @@ const ENDROITS = { frigo: '🧊 Frigo', congelateur: '❄️ Congélateur', plac
 const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
 let triStock = TRIS[localStorage.getItem('au-fourneau-tri')] ? localStorage.getItem('au-fourneau-tri') : 'date';
 function groupesStock(items) {
-  if (triStock === 'date') return [[null, items]];
+  if (triStock === 'date') return [[null, null, items]];
   const ordre = triStock === 'type' ? Object.keys(TYPES) : Object.keys(ENDROITS);
   const noms = triStock === 'type' ? TYPES : ENDROITS;
   const cleDe = s => triStock === 'type' ? (ING[s.ing]?.cat || '') : (s.lieu || '');
   const groupes = new Map([...ordre, ''].map(k => [k, []]));
   items.forEach(s => (groupes.get(cleDe(s)) || groupes.get('')).push(s));
   return [...groupes].filter(([, l]) => l.length)
-    .map(([k, l]) => [k ? noms[k] : (triStock === 'type' ? '❓ Non classés' : '📍 Endroit non précisé'), l]);
+    .map(([k, l]) => [`${triStock}:${k}`, k ? noms[k] : (triStock === 'type' ? '❓ Non classés' : '📍 Endroit non précisé'), l]);
 }
+// Groupes repliés, mémorisés sur cet appareil.
+const replies = new Set(JSON.parse(localStorage.getItem('au-fourneau-replies') || '[]'));
+document.addEventListener('toggle', e => {
+  const g = e.target.dataset?.groupe;
+  if (!g) return;
+  if (e.target.open) replies.delete(g); else replies.add(g);
+  localStorage.setItem('au-fourneau-replies', JSON.stringify([...replies]));
+}, true);
 function vueStock() {
   const items = [...E.stock].sort((a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999') || a.nom.localeCompare(b.nom));
   const ligne = s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}">
@@ -476,11 +484,13 @@ function vueStock() {
       <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption, s.lieu)}</button>`;
   const tri = `<div class="segments" role="group" aria-label="Trier le stock">${Object.entries(TRIS).map(([k, v]) =>
     `<button type="button" data-action="tri-stock" data-t="${k}" aria-pressed="${k === triStock}">${v}</button>`).join('')}</div>`;
-  const lignes = groupesStock(items).map(([titre, l]) => titre
-    ? `<section class="rayon"><h2>${titre} <span class="compte">${l.length}</span></h2><div class="liste">${l.map(ligne).join('')}</div></section>`
+  const lignes = groupesStock(items).map(([g, titre, l]) => titre
+    ? `<details class="rayon groupe" data-groupe="${g}" ${replies.has(g) ? '' : 'open'}><summary><h2>${titre} <span class="compte">${l.length}</span></h2></summary>
+        <div class="liste">${l.map(ligne).join('')}</div></details>`
     : `<div class="liste">${l.map(ligne).join('')}</div>`).join('');
   return `<div class="barre"><button class="btn principal" data-action="scanner">📷 Scanner un code-barres</button>
       <button class="btn" data-action="editer-stock">＋ Ajouter</button>
+      <button class="btn" data-action="scanner-retrait">➖ Retirer en scannant</button>
       <label class="btn">📸 Photo de produits<input type="file" accept="image/*" multiple data-action="photos" hidden></label>
       <label class="btn">🧾 Importer un ticket<input type="file" accept="image/*,application/pdf" multiple data-action="ticket" hidden></label></div>
     <form class="ligne" data-form="rapide"><input name="texte" placeholder="Ajout rapide : 6 œufs, 500 g pâtes, 2 courgettes" autocomplete="off"><button class="btn">OK</button></form>
@@ -651,8 +661,10 @@ function editerPersonne(id) {
         <button type="button" class="btn" data-action="fermer">Annuler</button><button class="btn principal">Enregistrer</button></div>
     </form>`);
 }
-async function scanner() {
-  ouvrir(`<h2>Scanner</h2><div class="scan"><video playsinline muted></video><div class="viseur"></div></div>
+let modeScan = 'ajout';
+async function scanner(mode = 'ajout') {
+  modeScan = mode;
+  ouvrir(`<h2>${mode === 'retrait' ? '➖ Scanner pour retirer du stock' : 'Scanner'}</h2><div class="scan"><video playsinline muted></video><div class="viseur"></div></div>
     <p class="discret" id="scan-etat">Vise le code-barres du produit…</p>
     <form data-form="code" class="ligne"><input name="code" inputmode="numeric" placeholder="ou tape le code" autocomplete="off"><button class="btn">OK</button></form>
     <div class="barre"><label class="btn">📸 Photo du code<input type="file" accept="image/*" capture="environment" data-action="photo-code" hidden></label>
@@ -665,6 +677,7 @@ async function scanner() {
   }
 }
 async function traiterCode(code) {
+  if (modeScan === 'retrait') return retirerCode(code);
   ouvrir(`<p>Recherche du produit ${esc(code)}…</p>`);
   let p = null;
   try { p = await produitOFF(code); } catch { /* hors ligne */ }
@@ -673,6 +686,43 @@ async function traiterCode(code) {
   const ing = detecter(nom) || (p?.categories ? detecter(p.categories) : null);
   editerStock(null, { code, marque: p?.marque, nom, ing, q: quantite?.q ?? '', u: quantite?.u || (ing ? ING[ing].unite : 'pièce') });
   if (!p) toast('Produit inconnu : complète le nom à la main');
+}
+/* ---------- Retrait du stock par scan ---------- */
+const parDate = (a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999');
+const descStock = s => [s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u), s.lieu ? LIEUX[s.lieu] : '',
+  s.peremption ? new Date(s.peremption + 'T12:00').toLocaleDateString('fr-FR') : ''].filter(Boolean).join(' · ');
+const finRetrait = `<div class="barre"><button class="btn" data-action="fermer">Terminé</button>
+  <button class="btn principal" data-action="scanner-retrait">📷 Scanner le suivant</button></div>`;
+async function retirerCode(code) {
+  const memes = E.stock.filter(s => s.code === code).sort(parDate);
+  if (memes.length) return proposerRetrait(memes[0].id, memes.length);
+  // Produit ajouté sans code (photo, ticket, ajout rapide) : on cherche par ingrédient ou par nom.
+  ouvrir(`<p>Recherche du produit ${esc(code)}…</p>`);
+  let p = null;
+  try { p = await produitOFF(code); } catch { /* hors ligne */ }
+  const ing = p ? detecter(p.nom || '') || (p.categories ? detecter(p.categories) : null) : null;
+  const nomP = norm(p?.nom || '');
+  const candidats = E.stock.filter(s => (ing && s.ing === ing) || (nomP && (norm(s.nom).includes(nomP) || nomP.includes(norm(s.nom))))).sort(parDate);
+  if (!candidats.length) {
+    return ouvrir(`<h2>Pas dans le stock</h2><p>${p?.nom ? `« ${esc(p.nom)} » n'est` : 'Ce produit n\'est'} pas dans ton stock.</p>${finRetrait}`);
+  }
+  if (candidats.length === 1) return proposerRetrait(candidats[0].id, 1, code);
+  ouvrir(`<h2>Lequel retirer ?</h2><p class="discret">${p?.nom ? esc(p.nom) : 'Produit scanné'} : plusieurs produits ressemblent.</p>
+    <div class="liste">${candidats.map(s => `<button class="article" data-action="retirer-choix" data-id="${s.id}" data-code="${esc(code)}">
+      <span class="nom">${esc(s.nom)}</span><span class="pour">${esc(descStock(s))}</span></button>`).join('')}</div>
+    <div class="barre"><button class="btn" data-action="fermer">Annuler</button></div>`);
+}
+function proposerRetrait(id, nb = 1, code = '') {
+  const s = E.stock.find(x => x.id === id);
+  if (!s) return;
+  const aQuantite = s.q != null && s.q !== '';
+  ouvrir(`<h2>➖ ${esc(s.nom)}</h2>
+    <p class="discret">${esc(descStock(s))}${nb > 1 ? ` · ${nb} en stock, on retire celui qui périme en premier` : ''}</p>
+    <form data-form="retrait" data-id="${s.id}" data-code="${esc(code)}" class="grille">
+      ${aQuantite ? `<label>Quantité utilisée <span class="ligne"><input name="q" type="number" step="any" min="0" value="${+s.q}">
+        <span>${esc(s.u)}</span></span></label><p class="discret">Laisse la quantité entière si tu as tout pris.</p>` : ''}
+      <div class="barre"><button type="button" class="btn" data-action="fermer">Annuler</button>
+      <button class="btn principal">Retirer du stock</button></div></form>`);
 }
 function analyserQuantite(s) {
   if (!s) return null;
@@ -880,6 +930,8 @@ const actions = {
     } catch { /* partage annulé */ }
   },
   scanner: () => scanner(),
+  'scanner-retrait': () => scanner('retrait'),
+  'retirer-choix': el => proposerRetrait(el.dataset.id, 1, el.dataset.code),
   'editer-stock': el => editerStock(el.dataset.id),
   'tri-stock': el => { triStock = el.dataset.t; localStorage.setItem('au-fourneau-tri', triStock); rendre(); },
   'suppr-stock': el => { E.stock = E.stock.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
@@ -1041,6 +1093,16 @@ document.addEventListener('submit', e => {
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
     toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);
+  } else if (type === 'retrait') {
+    const s = E.stock.find(x => x.id === form.dataset.id);
+    if (!s) { fermer(); return toast('Ce produit a déjà été retiré.'); }
+    const pris = f.has('q') && f.get('q') !== '' ? +f.get('q') : Infinity;
+    const reste = s.q == null || s.q === '' ? 0 : Math.round((+s.q - pris) * 100) / 100;
+    // On retient le code pour reconnaître directement ce produit la prochaine fois.
+    if (reste > 0) { s.q = reste; if (form.dataset.code && !s.code) s.code = form.dataset.code; }
+    else E.stock = E.stock.filter(x => x !== s);
+    sauver(); rendre();
+    ouvrir(`<h2>✓ ${esc(s.nom)}</h2><p>${reste > 0 ? `Il en reste ${fmtQ(reste, s.u)}.` : 'Retiré du stock.'}</p>${finRetrait}`);
   } else if (type === 'rejoindre') {
     const code = f.get('code').trim();
     if (code) confirmerRejoindre(code);
