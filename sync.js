@@ -12,8 +12,13 @@ export const syncDisponible = () => Boolean(SUPABASE_URL && SUPABASE_CLE);
  * lireLocal() → { cle: données } de tout ce qui doit être partagé
  * appliquer([{ cle, donnees|null }]) → applique des changements venus des autres téléphones
  * surEtat(texte) → informe l'interface (connecté, hors ligne…)
+ * connue(cle) → vrai si cette version de l'appli sait gérer ce type d'élément
+ * version → change quand l'appli apprend un nouveau type d'élément
+ *
+ * Un élément d'un type inconnu (créé par une version plus récente) est ignoré :
+ * jamais supprimé ni retenu, pour qu'une ancienne version ne l'efface pas chez tout le monde.
  */
-export function creerSync({ lireLocal, appliquer, surEtat }) {
+export function creerSync({ lireLocal, appliquer, surEtat, connue = () => true, version = '' }) {
   let sb = null, canal = null, minuteur = null, enCours = false, aRefaire = false;
   let etat = chargerEtat();
 
@@ -22,6 +27,8 @@ export function creerSync({ lireLocal, appliquer, surEtat }) {
     catch { return { foyer: null, instantane: {}, depuis: null }; }
   }
   const sauverEtat = () => { try { localStorage.setItem(ETAT, JSON.stringify(etat)); } catch { /* plein */ } };
+  // Nouvelle version qui connaît de nouveaux types : on relit tout le foyer pour les récupérer.
+  if (etat.foyer && etat.version !== version) { etat.depuis = null; etat.version = version; sauverEtat(); }
 
   async function client() {
     if (!sb) {
@@ -44,7 +51,7 @@ export function creerSync({ lireLocal, appliquer, surEtat }) {
       if (etat.instantane[cle] !== json) { lignes.push({ foyer_id: etat.foyer.id, cle, donnees: d, supprime: false }); nouveaux[cle] = json; }
     }
     for (const cle of Object.keys(etat.instantane)) {
-      if (!(cle in local)) { lignes.push({ foyer_id: etat.foyer.id, cle, donnees: null, supprime: true }); nouveaux[cle] = null; }
+      if (!(cle in local) && connue(cle)) { lignes.push({ foyer_id: etat.foyer.id, cle, donnees: null, supprime: true }); nouveaux[cle] = null; }
     }
     for (let i = 0; i < lignes.length; i += 200) {
       const { error } = await sb.from('elements').upsert(lignes.slice(i, i + 200));
@@ -61,6 +68,7 @@ export function creerSync({ lireLocal, appliquer, surEtat }) {
     const local = lireLocal(), changements = [];
     for (const l of lignes) {
       if (!etat.depuis || l.maj > etat.depuis) etat.depuis = l.maj;
+      if (!connue(l.cle)) continue;
       const enAttente = (local[l.cle] === undefined ? undefined : JSON.stringify(local[l.cle])) !== etat.instantane[l.cle];
       if (enAttente && !forcer) continue;
       if (l.supprime) { delete etat.instantane[l.cle]; if (l.cle in local) changements.push({ cle: l.cle, donnees: null }); }
@@ -132,7 +140,7 @@ export function creerSync({ lireLocal, appliquer, surEtat }) {
       const { data, error } = await sb.rpc('creer_foyer');
       if (error) throw error;
       const f = Array.isArray(data) ? data[0] : data;
-      etat = { foyer: { id: f.id, code: f.code }, instantane: {}, depuis: null };
+      etat = { foyer: { id: f.id, code: f.code }, instantane: {}, depuis: null, version };
       sauverEtat();
       await synchroniser();
       return etat.foyer;
@@ -144,7 +152,7 @@ export function creerSync({ lireLocal, appliquer, surEtat }) {
       if (error) throw new Error(/inconnu/i.test(error.message) ? 'Ce code de foyer n\'existe pas.' : error.message);
       const { data: f } = await sb.from('foyers').select('id,code').eq('id', data).single();
       arreterEcoute();
-      etat = { foyer: { id: data, code: f?.code || code }, instantane: {}, depuis: null, nouveauMembre: true };
+      etat = { foyer: { id: data, code: f?.code || code }, instantane: {}, depuis: null, nouveauMembre: true, version };
       sauverEtat();
       avantSynchro?.();
       await synchroniser();

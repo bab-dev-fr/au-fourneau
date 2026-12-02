@@ -65,6 +65,8 @@ let etatSync = 'ok';
 const sync = syncDisponible() ? creerSync({
   lireLocal: elementsPartages,
   appliquer: appliquerDistant,
+  connue: cle => ['menu', 'coches', 'reglages'].includes(cle) || cle.split(':')[0] in COLLECTIONS,
+  version: Object.keys(COLLECTIONS).join(','),
   surEtat: e => { const avant = etatSync; etatSync = e; if (avant !== e && onglet === 'foyer') rendreSiPossible(); },
 }) : null;
 
