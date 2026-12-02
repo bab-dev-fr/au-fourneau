@@ -1,0 +1,14 @@
+{
+  "name": "Menus du foyer",
+  "short_name": "Menus",
+  "description": "Menus de la semaine, liste de courses, stock scanné et idées avec les restes.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#2f6f4f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

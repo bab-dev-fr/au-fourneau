@@ -1,0 +1,40 @@
+# Menus du foyer
+
+Web app (PWA) pour composer les menus de la semaine selon les goûts de chacun,
+générer la liste de courses, gérer les réserves en scannant les codes-barres
+et improviser des recettes simples et rapides avec ce qui reste.
+
+## Lancer en local
+
+```powershell
+python -m http.server 5173 --directory menus
+```
+
+Puis ouvrir http://localhost:5173.
+
+## Sur le téléphone
+
+La caméra ne fonctionne qu'en **https** (ou sur localhost). Pour l'utiliser sur un
+téléphone, il faut héberger le dossier `menus/` sur un hébergement statique gratuit
+(GitHub Pages, Netlify, Cloudflare Pages…), puis « Ajouter à l'écran d'accueil ».
+En attendant, le bouton « Photo du code » marche aussi sans https.
+
+## Fonctionnement
+
+- **Foyer** : personnes, régime, allergies (strictement respectés), goûts (orientent les choix).
+- **Menus** : recettes de 30 min max par défaut, sans répétition, en favorisant ce qui est en stock
+  et ce qui périme bientôt. 🔀 pour changer un plat, « C'est cuisiné » déduit du stock.
+- **Courses** : ingrédients des menus moins le stock, par rayon. Les articles cochés
+  peuvent être rangés dans le stock d'un geste.
+- **Stock** : scan (Open Food Facts), ajout rapide (« 6 œufs, 500 g pâtes »), dates de péremption.
+- **Idées** : recettes et modèles d'improvisation (omelette, poêlée, salade, velouté, wraps, tartines)
+  avec ce qui n'est pas réservé aux menus. Option IA (Claude) avec une clé API Anthropic.
+
+Les données restent dans le navigateur (export/import JSON dans Foyer).
+
+## Fichiers
+
+- `recettes.js` : ingrédients, recettes, modèles d'improvisation (facile à enrichir)
+- `app.js` : logique et écrans
+- `scan.js` : lecture des codes-barres + Open Food Facts
+- `ia.js` : recettes improvisées par Claude (optionnel)

@@ -1,0 +1,229 @@
+// Base de données : ingrédients, recettes simples et rapides, modèles d'improvisation.
+// Les quantités des recettes sont PAR PERSONNE, dans l'unité de l'ingrédient. q = 0 → « un peu ».
+
+const RAYONS = {
+  feculent: 'Épicerie', legume: 'Fruits & légumes', fruit: 'Fruits & légumes',
+  viande: 'Boucherie & charcuterie', poisson: 'Poissonnerie', laitier: 'Crèmerie',
+  fromage: 'Crèmerie', oeuf: 'Crèmerie', legumineuse: 'Épicerie', epicerie: 'Épicerie',
+  basique: 'Placard',
+};
+
+const ALLERGENES = {
+  gluten: 'Gluten', lactose: 'Lactose', oeuf: 'Œuf', poisson: 'Poisson', crustaces: 'Crustacés',
+  arachide: 'Arachide', fruits_a_coque: 'Fruits à coque', soja: 'Soja', sesame: 'Sésame',
+};
+
+const REGIMES = {
+  tout: 'Mange de tout', sans_porc: 'Sans porc', pescetarien: 'Pescétarien',
+  vegetarien: 'Végétarien', vegan: 'Végan',
+};
+
+// [id, nom, catégorie, unité, mots-clés de détection, allergènes, options]
+const INGREDIENTS = [
+  ['pates', 'Pâtes', 'feculent', 'g', ['spaghetti', 'penne', 'fusilli', 'tagliatelle', 'coquillette', 'macaroni', 'linguine', 'farfalle', 'pate', 'torsade'], ['gluten']],
+  ['riz', 'Riz', 'feculent', 'g', ['riz', 'basmati']],
+  ['semoule', 'Semoule', 'feculent', 'g', ['semoule', 'couscous', 'boulgour'], ['gluten']],
+  ['quinoa', 'Quinoa', 'feculent', 'g', ['quinoa']],
+  ['pommes_de_terre', 'Pommes de terre', 'feculent', 'g', ['pomme de terre', 'patate', 'grenaille'], [], { rayon: 'Fruits & légumes' }],
+  ['pain', 'Pain', 'feculent', 'tranche', ['pain', 'baguette', 'pain de mie', 'campagne'], ['gluten'], { rayon: 'Boulangerie' }],
+  ['tortillas', 'Tortillas', 'feculent', 'pièce', ['tortilla', 'wrap', 'galette de ble'], ['gluten']],
+  ['gnocchis', 'Gnocchis', 'feculent', 'g', ['gnocchi'], ['gluten'], { rayon: 'Crèmerie' }],
+  ['nouilles', 'Nouilles', 'feculent', 'g', ['nouille', 'ramen', 'udon', 'soba', 'vermicelle'], ['gluten']],
+  ['pate_feuilletee', 'Pâte feuilletée', 'feculent', 'pièce', ['pate feuilletee', 'pate brisee', 'pate a tarte'], ['gluten', 'lactose'], { rayon: 'Crèmerie' }],
+
+  ['tomates', 'Tomates', 'legume', 'g', ['tomate', 'tomate cerise']],
+  ['courgettes', 'Courgettes', 'legume', 'pièce', ['courgette']],
+  ['poivrons', 'Poivrons', 'legume', 'pièce', ['poivron']],
+  ['oignons', 'Oignons', 'legume', 'pièce', ['oignon', 'echalote']],
+  ['ail', 'Ail', 'legume', 'gousse', ['ail']],
+  ['carottes', 'Carottes', 'legume', 'pièce', ['carotte']],
+  ['champignons', 'Champignons', 'legume', 'g', ['champignon', 'champignon de paris']],
+  ['epinards', 'Épinards', 'legume', 'g', ['epinard', 'pousse d epinard']],
+  ['brocolis', 'Brocolis', 'legume', 'g', ['brocoli']],
+  ['haricots_verts', 'Haricots verts', 'legume', 'g', ['haricot vert']],
+  ['salade', 'Salade', 'legume', 'g', ['salade', 'laitue', 'mache', 'roquette', 'batavia', 'mesclun']],
+  ['concombre', 'Concombre', 'legume', 'pièce', ['concombre']],
+  ['avocat', 'Avocat', 'legume', 'pièce', ['avocat']],
+  ['poireaux', 'Poireaux', 'legume', 'pièce', ['poireau']],
+  ['aubergine', 'Aubergine', 'legume', 'pièce', ['aubergine']],
+  ['petits_pois', 'Petits pois', 'legume', 'g', ['petit pois'], [], { rayon: 'Surgelés' }],
+  ['mais', 'Maïs', 'legume', 'g', ['mais doux', 'mais'], [], { rayon: 'Épicerie' }],
+  ['citron', 'Citron', 'fruit', 'pièce', ['citron']],
+  ['herbes', 'Herbes fraîches', 'legume', 'pièce', ['persil', 'basilic', 'coriandre', 'ciboulette', 'menthe', 'herbe fraiche']],
+  ['pommes', 'Pommes', 'fruit', 'pièce', ['pomme']],
+  ['bananes', 'Bananes', 'fruit', 'pièce', ['banane']],
+
+  ['lentilles', 'Lentilles', 'legumineuse', 'g', ['lentille', 'lentille corail']],
+  ['pois_chiches', 'Pois chiches', 'legumineuse', 'g', ['pois chiche']],
+  ['haricots_rouges', 'Haricots rouges', 'legumineuse', 'g', ['haricot rouge', 'kidney']],
+  ['tofu', 'Tofu', 'legumineuse', 'g', ['tofu'], ['soja'], { rayon: 'Crèmerie' }],
+
+  ['poulet', 'Poulet', 'viande', 'g', ['poulet', 'volaille', 'dinde', 'escalope', 'aiguillette']],
+  ['boeuf_hache', 'Bœuf haché', 'viande', 'g', ['steak hache', 'boeuf hache', 'viande hachee', 'hache']],
+  ['lardons', 'Lardons', 'viande', 'g', ['lardon', 'bacon', 'poitrine fumee'], [], { porc: true }],
+  ['jambon', 'Jambon', 'viande', 'g', ['jambon'], [], { porc: true }],
+  ['chorizo', 'Chorizo', 'viande', 'g', ['chorizo'], [], { porc: true }],
+  ['saucisses', 'Saucisses', 'viande', 'pièce', ['saucisse', 'chipolata', 'merguez', 'knack'], [], { porc: true }],
+
+  ['saumon', 'Saumon', 'poisson', 'g', ['saumon'], ['poisson']],
+  ['thon', 'Thon', 'poisson', 'g', ['thon'], ['poisson'], { rayon: 'Épicerie' }],
+  ['cabillaud', 'Poisson blanc', 'poisson', 'g', ['cabillaud', 'colin', 'merlu', 'lieu', 'poisson blanc', 'filet de poisson'], ['poisson'], { rayon: 'Surgelés' }],
+  ['crevettes', 'Crevettes', 'poisson', 'g', ['crevette', 'gamba'], ['crustaces']],
+
+  ['oeufs', 'Œufs', 'oeuf', 'pièce', ['oeuf'], ['oeuf']],
+  ['lait', 'Lait', 'laitier', 'ml', ['lait', 'demi ecreme'], ['lactose']],
+  ['creme', 'Crème', 'laitier', 'ml', ['creme', 'creme fraiche', 'creme liquide', 'creme epaisse'], ['lactose']],
+  ['beurre', 'Beurre', 'laitier', 'g', ['beurre'], ['lactose']],
+  ['yaourts', 'Yaourts', 'laitier', 'pièce', ['yaourt', 'yogourt', 'fromage blanc'], ['lactose']],
+  ['fromage_rape', 'Fromage râpé', 'fromage', 'g', ['fromage', 'fromage rape', 'emmental', 'gruyere', 'comte', 'cheddar', 'rape'], ['lactose']],
+  ['mozzarella', 'Mozzarella', 'fromage', 'g', ['mozzarella', 'burrata'], ['lactose']],
+  ['feta', 'Feta', 'fromage', 'g', ['feta'], ['lactose']],
+  ['parmesan', 'Parmesan', 'fromage', 'g', ['parmesan', 'grana padano', 'parmigiano'], ['lactose']],
+  ['chevre', 'Chèvre', 'fromage', 'g', ['chevre', 'fromage de chevre', 'buche de chevre'], ['lactose']],
+
+  ['tomates_concassees', 'Sauce tomate', 'epicerie', 'g', ['tomate concassee', 'coulis de tomate', 'passata', 'sauce tomate', 'puree de tomate', 'tomate pelee', 'pulpe de tomate']],
+  ['lait_coco', 'Lait de coco', 'epicerie', 'ml', ['lait de coco', 'creme de coco']],
+  ['pesto', 'Pesto', 'epicerie', 'g', ['pesto'], ['lactose', 'fruits_a_coque']],
+  ['sauce_soja', 'Sauce soja', 'epicerie', 'ml', ['sauce soja', 'soja sale', 'tamari'], ['soja', 'gluten']],
+  ['curry', 'Curry', 'epicerie', 'g', ['curry', 'garam masala']],
+  ['olives', 'Olives', 'epicerie', 'g', ['olive']],
+  ['bouillon', 'Bouillon', 'epicerie', 'pièce', ['bouillon', 'cube'], [], {}],
+  ['noix', 'Noix / amandes', 'epicerie', 'g', ['noix', 'amande', 'noisette', 'cajou', 'pistache'], ['fruits_a_coque']],
+
+  ['sel', 'Sel', 'basique', 'g', ['sel']],
+  ['poivre', 'Poivre', 'basique', 'g', ['poivre']],
+  ['huile', 'Huile', 'basique', 'ml', ['huile', 'huile d olive', 'huile de tournesol']],
+  ['vinaigre', 'Vinaigre', 'basique', 'ml', ['vinaigre', 'balsamique']],
+  ['moutarde', 'Moutarde', 'basique', 'g', ['moutarde']],
+  ['sucre', 'Sucre', 'basique', 'g', ['sucre']],
+  ['farine', 'Farine', 'basique', 'g', ['farine'], ['gluten']],
+  ['epices', 'Épices', 'basique', 'g', ['epice', 'paprika', 'cumin', 'herbe de provence', 'piment']],
+].map(([id, nom, cat, unite, mots = [], allergenes = [], opt = {}]) => ({
+  id, nom, cat, unite, mots, allergenes, porc: !!opt.porc, rayon: opt.rayon || RAYONS[cat],
+}));
+
+// Recettes : [id, nom, minutes, ingrédients [[id, q]], ingrédients de placard, étapes]
+const RECETTES = [
+  ['carbonara', 'Pâtes carbonara', 20, [['pates', 100], ['lardons', 50], ['oeufs', 1], ['parmesan', 20]], ['sel', 'poivre'], [
+    'Cuire les pâtes dans l\'eau salée.', 'Faire dorer les lardons à sec.', 'Battre œufs + parmesan + poivre.',
+    'Hors du feu, mélanger pâtes égouttées, lardons et œufs avec un peu d\'eau de cuisson.']],
+  ['pesto_tomates', 'Pâtes au pesto et tomates', 15, [['pates', 100], ['pesto', 30], ['tomates', 80], ['parmesan', 10]], ['sel'], [
+    'Cuire les pâtes.', 'Couper les tomates.', 'Mélanger pâtes, pesto et tomates, parsemer de parmesan.']],
+  ['pates_thon', 'Pâtes au thon à la tomate', 20, [['pates', 100], ['thon', 50], ['tomates_concassees', 100], ['oignons', 0.25], ['ail', 0.5]], ['huile', 'sel', 'poivre'], [
+    'Cuire les pâtes.', 'Faire revenir oignon et ail, ajouter la sauce tomate 10 min.', 'Ajouter le thon émietté, mélanger aux pâtes.']],
+  ['pates_saumon', 'Pâtes crème et saumon', 20, [['pates', 100], ['saumon', 80], ['creme', 50], ['citron', 0.25]], ['sel', 'poivre'], [
+    'Cuire les pâtes.', 'Couper le saumon en dés, le saisir 3 min.', 'Ajouter crème et zeste de citron, mélanger aux pâtes.']],
+  ['salade_pates', 'Salade de pâtes', 20, [['pates', 80], ['tomates', 80], ['mozzarella', 50], ['concombre', 0.25], ['pesto', 15]], ['huile', 'sel'], [
+    'Cuire et refroidir les pâtes sous l\'eau froide.', 'Couper tomates, concombre, mozzarella.', 'Mélanger avec le pesto et un filet d\'huile.']],
+  ['omelette_champi', 'Omelette aux champignons', 10, [['oeufs', 2], ['champignons', 80], ['fromage_rape', 20]], ['beurre', 'sel', 'poivre'], [
+    'Faire revenir les champignons émincés.', 'Verser les œufs battus, parsemer de fromage.', 'Cuire à feu moyen, plier et servir.']],
+  ['riz_cantonais', 'Riz cantonais express', 20, [['riz', 70], ['oeufs', 1], ['jambon', 40], ['petits_pois', 50], ['sauce_soja', 10]], ['huile'], [
+    'Cuire le riz (ou utiliser un reste).', 'Brouiller les œufs dans une poêle huilée, réserver.', 'Sauter riz, petits pois, jambon en dés, œufs et sauce soja.']],
+  ['riz_crevettes', 'Riz sauté aux crevettes', 20, [['riz', 70], ['crevettes', 80], ['petits_pois', 50], ['oeufs', 1], ['sauce_soja', 10]], ['huile', 'ail'], [
+    'Cuire le riz.', 'Saisir les crevettes à l\'ail.', 'Ajouter riz, petits pois, œuf battu et sauce soja, sauter 3 min.']],
+  ['poulet_curry', 'Poulet curry coco', 25, [['poulet', 120], ['lait_coco', 80], ['curry', 0], ['oignons', 0.5], ['riz', 70]], ['huile', 'sel'], [
+    'Lancer le riz.', 'Dorer oignon et poulet en morceaux, ajouter le curry.', 'Verser le lait de coco, mijoter 10 min.']],
+  ['poulet_citron', 'Poulet citron et semoule', 20, [['poulet', 120], ['citron', 0.5], ['semoule', 70], ['courgettes', 0.5]], ['huile', 'sel', 'poivre'], [
+    'Verser l\'eau bouillante sur la semoule, couvrir 5 min.', 'Dorer poulet et courgette en dés.', 'Arroser de jus de citron, servir sur la semoule.']],
+  ['wok_poulet', 'Wok de nouilles au poulet', 20, [['nouilles', 80], ['poulet', 100], ['poivrons', 0.5], ['carottes', 0.5], ['sauce_soja', 15]], ['huile', 'ail'], [
+    'Cuire les nouilles.', 'Saisir le poulet en lamelles, puis les légumes émincés.', 'Ajouter nouilles et sauce soja, sauter 2 min.']],
+  ['quesadillas_poulet', 'Quesadillas poulet-poivron', 15, [['tortillas', 2], ['poulet', 80], ['poivrons', 0.5], ['fromage_rape', 40]], ['huile', 'epices'], [
+    'Poêler poulet et poivron en lamelles avec un peu d\'épices.', 'Garnir une tortilla, fromage, refermer.', 'Dorer 2 min de chaque côté.']],
+  ['quesadillas_haricots', 'Quesadillas haricots rouges et maïs', 15, [['tortillas', 2], ['haricots_rouges', 80], ['mais', 40], ['fromage_rape', 40]], ['epices'], [
+    'Écraser grossièrement les haricots avec les épices.', 'Garnir les tortillas de haricots, maïs, fromage.', 'Dorer à la poêle 2 min par face.']],
+  ['wraps_thon', 'Wraps thon-crudités', 10, [['tortillas', 2], ['thon', 50], ['salade', 30], ['tomates', 60], ['mais', 30]], ['moutarde'], [
+    'Mélanger thon, maïs et un peu de moutarde.', 'Garnir les tortillas de salade, tomates et thon.', 'Rouler et couper en deux.']],
+  ['pizza_tortilla', 'Pizza tortilla', 15, [['tortillas', 1], ['tomates_concassees', 50], ['mozzarella', 50], ['jambon', 30], ['champignons', 40]], ['epices'], [
+    'Préchauffer le four à 220 °C.', 'Étaler la sauce sur la tortilla, garnir.', 'Enfourner 8 à 10 min.']],
+  ['croque', 'Croque-monsieur', 10, [['pain', 2], ['jambon', 40], ['fromage_rape', 30]], ['beurre'], [
+    'Beurrer le pain, garnir de jambon et fromage.', 'Cuire à la poêle ou au four 5 min par face.']],
+  ['tartines_avocat', 'Tartines avocat-œuf', 10, [['pain', 2], ['avocat', 0.5], ['oeufs', 1], ['citron', 0.25]], ['sel', 'poivre'], [
+    'Griller le pain.', 'Écraser l\'avocat avec citron, sel, poivre.', 'Ajouter un œuf au plat ou mollet.']],
+  ['salade_grecque', 'Salade grecque', 10, [['tomates', 120], ['concombre', 0.3], ['feta', 50], ['olives', 20], ['oignons', 0.25], ['pain', 1]], ['huile', 'vinaigre'], [
+    'Couper tomates, concombre, oignon.', 'Ajouter feta et olives.', 'Assaisonner, servir avec du pain.']],
+  ['salade_lentilles', 'Salade de lentilles', 25, [['lentilles', 60], ['carottes', 0.5], ['oignons', 0.25], ['oeufs', 1]], ['huile', 'vinaigre', 'moutarde'], [
+    'Cuire les lentilles 20 min et les œufs 9 min.', 'Râper la carotte, émincer l\'oignon.', 'Mélanger avec une vinaigrette moutardée.']],
+  ['buddha_bowl', 'Bowl quinoa pois chiches', 20, [['quinoa', 60], ['pois_chiches', 80], ['avocat', 0.5], ['carottes', 0.5]], ['huile', 'citron', 'sel'], [
+    'Cuire le quinoa 12 min.', 'Égoutter les pois chiches, râper la carotte, trancher l\'avocat.', 'Disposer en bol, assaisonner huile-citron.']],
+  ['curry_pois_chiches', 'Curry pois chiches et épinards', 25, [['pois_chiches', 120], ['epinards', 80], ['lait_coco', 60], ['tomates_concassees', 80], ['curry', 0], ['riz', 60]], ['huile', 'sel'], [
+    'Lancer le riz.', 'Chauffer curry, sauce tomate et lait de coco.', 'Ajouter pois chiches puis épinards, cuire 10 min.']],
+  ['dal', 'Dal de lentilles corail', 25, [['lentilles', 70], ['lait_coco', 60], ['tomates_concassees', 80], ['oignons', 0.5], ['curry', 0]], ['huile', 'sel'], [
+    'Faire revenir l\'oignon avec le curry.', 'Ajouter lentilles, sauce tomate, lait de coco et 2 fois leur volume d\'eau.', 'Cuire 15-20 min en remuant.']],
+  ['tofu_brocolis', 'Tofu sauté aux brocolis', 20, [['tofu', 100], ['brocolis', 120], ['sauce_soja', 15], ['riz', 70], ['ail', 0.5]], ['huile'], [
+    'Lancer le riz.', 'Dorer le tofu en dés, ajouter brocolis et ail, 6 min.', 'Déglacer à la sauce soja.']],
+  ['steak_pdt', 'Steak haché et poêlée de pommes de terre', 25, [['boeuf_hache', 120], ['pommes_de_terre', 200]], ['huile', 'sel', 'epices'], [
+    'Couper les pommes de terre en petits dés, les poêler 20 min à couvert.', 'Cuire les steaks 2-3 min par face.']],
+  ['chili', 'Chili express', 30, [['boeuf_hache', 100], ['haricots_rouges', 80], ['tomates_concassees', 100], ['oignons', 0.5], ['mais', 30], ['riz', 60]], ['huile', 'epices', 'sel'], [
+    'Lancer le riz.', 'Dorer oignon et viande avec les épices.', 'Ajouter sauce tomate, haricots, maïs, mijoter 15 min.']],
+  ['saucisses_poelee', 'Poêlée saucisses et légumes', 25, [['saucisses', 1.5], ['poivrons', 0.5], ['oignons', 0.5], ['pommes_de_terre', 150]], ['huile', 'sel'], [
+    'Poêler les pommes de terre en dés 10 min.', 'Ajouter saucisses en tronçons, poivron et oignon.', 'Cuire encore 10 min.']],
+  ['saumon_haricots', 'Saumon poêlé et haricots verts', 20, [['saumon', 130], ['haricots_verts', 150], ['citron', 0.25], ['riz', 60]], ['huile', 'sel'], [
+    'Cuire riz et haricots verts.', 'Saisir le saumon 4 min côté peau, 2 min de l\'autre.', 'Arroser de citron.']],
+  ['papillote', 'Papillote de poisson et courgettes', 25, [['cabillaud', 130], ['courgettes', 0.5], ['citron', 0.25], ['riz', 60]], ['huile', 'sel', 'poivre'], [
+    'Four à 200 °C, lancer le riz.', 'Sur papier cuisson : courgette en rondelles, poisson, citron, huile.', 'Fermer, enfourner 15 min.']],
+  ['gnocchis_tomate', 'Gnocchis poêlés tomate-mozza', 15, [['gnocchis', 150], ['tomates_concassees', 100], ['mozzarella', 60]], ['huile', 'epices'], [
+    'Dorer les gnocchis à la poêle 5 min.', 'Ajouter la sauce tomate, chauffer.', 'Garnir de mozzarella, couvrir 2 min.']],
+  ['shakshuka', 'Shakshuka', 25, [['oeufs', 2], ['tomates_concassees', 150], ['poivrons', 0.5], ['oignons', 0.5], ['pain', 1]], ['huile', 'epices', 'sel'], [
+    'Faire revenir oignon et poivron.', 'Ajouter sauce tomate et épices, 10 min.', 'Creuser des puits, casser les œufs, couvrir 5 min.']],
+  ['oeufs_cocotte', 'Œufs cocotte aux épinards', 15, [['oeufs', 2], ['epinards', 60], ['creme', 30], ['pain', 1]], ['sel', 'poivre'], [
+    'Four à 180 °C.', 'Répartir épinards et crème en ramequins, casser les œufs dessus.', 'Cuire 10 min au bain-marie, servir avec du pain.']],
+  ['tarte_fine', 'Tarte fine tomate-chèvre', 30, [['pate_feuilletee', 0.25], ['tomates', 120], ['chevre', 40]], ['moutarde', 'huile', 'epices'], [
+    'Four à 200 °C.', 'Étaler la pâte, badigeonner de moutarde.', 'Disposer tomates et chèvre, cuire 20 min.']],
+  ['veloute_courgettes', 'Velouté de courgettes', 25, [['courgettes', 1], ['oignons', 0.25], ['bouillon', 0.25], ['chevre', 20]], ['huile', 'sel'], [
+    'Faire revenir l\'oignon, ajouter courgettes en dés.', 'Couvrir d\'eau + bouillon, cuire 15 min.', 'Mixer avec le chèvre.']],
+  ['veloute_carottes', 'Velouté carottes-coco', 25, [['carottes', 2], ['lait_coco', 50], ['oignons', 0.25], ['bouillon', 0.25]], ['huile', 'sel', 'epices'], [
+    'Faire revenir l\'oignon, ajouter les carottes en rondelles.', 'Couvrir d\'eau + bouillon, cuire 20 min.', 'Mixer avec le lait de coco.']],
+].map(([id, nom, temps, ing, placard, etapes]) => ({
+  id, nom, temps, ing: ing.map(([i, q]) => ({ i, q })), placard, etapes,
+}));
+
+// Modèles pour improviser avec ce qui reste dans les réserves.
+const MODELES = [
+  {
+    id: 'omelette', titre: 'Omelette', temps: 10,
+    base: [{ choix: ['oeufs'], q: 2 }],
+    groupes: [{ ids: ['champignons', 'courgettes', 'poivrons', 'oignons', 'tomates', 'epinards', 'pommes_de_terre', 'poireaux', 'brocolis', 'petits_pois', 'herbes', 'lardons', 'jambon', 'chorizo', 'saumon', 'fromage_rape', 'feta', 'chevre', 'parmesan', 'mozzarella'], min: 1, max: 3 }],
+    etapes: (b, g) => [`Couper ${g} en petits morceaux et les faire revenir 5 min (sauf fromage).`, 'Battre les œufs avec sel et poivre, verser dans la poêle.', 'Ajouter le fromage s\'il y en a, cuire à feu moyen et plier.'],
+  },
+  {
+    id: 'poelee', titre: 'Poêlée', temps: 20,
+    base: [{ choix: ['pates', 'riz', 'gnocchis', 'nouilles', 'semoule', 'quinoa', 'pommes_de_terre'], q: null }],
+    groupes: [
+      { ids: ['courgettes', 'poivrons', 'oignons', 'champignons', 'carottes', 'brocolis', 'haricots_verts', 'epinards', 'petits_pois', 'poireaux', 'aubergine', 'tomates', 'mais'], min: 1, max: 3 },
+      { ids: ['poulet', 'lardons', 'jambon', 'chorizo', 'saucisses', 'boeuf_hache', 'crevettes', 'saumon', 'thon', 'tofu', 'pois_chiches', 'haricots_rouges', 'oeufs'], min: 0, max: 1 },
+      { ids: ['tomates_concassees', 'creme', 'lait_coco', 'sauce_soja', 'pesto', 'fromage_rape', 'parmesan'], min: 0, max: 1 },
+    ],
+    etapes: (b, g) => [`Cuire ${b} (ou utiliser un reste).`, `Pendant ce temps, faire sauter ${g} à la poêle avec un filet d'huile, 8-10 min.`, 'Mélanger le tout, assaisonner, servir bien chaud.'],
+  },
+  {
+    id: 'salade', titre: 'Salade composée', temps: 10,
+    base: [],
+    groupes: [
+      { ids: ['tomates', 'concombre', 'salade', 'avocat', 'carottes', 'mais', 'poivrons', 'champignons', 'herbes'], min: 2, max: 4 },
+      { ids: ['thon', 'oeufs', 'feta', 'mozzarella', 'chevre', 'pois_chiches', 'lentilles', 'jambon', 'poulet', 'saumon', 'crevettes', 'haricots_rouges', 'tofu', 'noix', 'olives'], min: 0, max: 2 },
+      { ids: ['pates', 'riz', 'quinoa', 'semoule', 'pommes_de_terre'], min: 0, max: 1 },
+    ],
+    etapes: (b, g) => ['Cuire et refroidir ce qui doit l\'être (féculent, œufs, légumineuses).', `Couper ${g} en morceaux.`, 'Mélanger avec une vinaigrette huile-vinaigre-moutarde.'],
+  },
+  {
+    id: 'veloute', titre: 'Velouté', temps: 25,
+    base: [],
+    groupes: [
+      { ids: ['courgettes', 'carottes', 'poireaux', 'brocolis', 'champignons', 'epinards', 'pommes_de_terre', 'petits_pois', 'poivrons', 'tomates', 'aubergine', 'oignons'], min: 2, max: 3 },
+      { ids: ['creme', 'lait_coco', 'chevre', 'fromage_rape', 'parmesan'], min: 0, max: 1 },
+    ],
+    etapes: (b, g) => [`Éplucher et couper ${g} en morceaux.`, 'Faire revenir 3 min, couvrir d\'eau (+ un cube de bouillon), cuire 15-20 min.', 'Mixer, ajouter la touche crémeuse s\'il y en a, assaisonner.'],
+  },
+  {
+    id: 'wrap', titre: 'Wraps', temps: 10,
+    base: [{ choix: ['tortillas'], q: 2 }],
+    groupes: [{ ids: ['poulet', 'jambon', 'thon', 'saumon', 'haricots_rouges', 'oeufs', 'tofu', 'fromage_rape', 'mozzarella', 'feta', 'chevre', 'mais', 'poivrons', 'tomates', 'salade', 'avocat', 'oignons', 'champignons', 'concombre'], min: 2, max: 4 }],
+    etapes: (b, g) => [`Préparer ${g} (cuire ce qui doit l'être, couper le reste).`, 'Garnir les tortillas, rouler.', 'Version chaude : refermer en quesadilla et dorer 2 min par face.'],
+  },
+  {
+    id: 'tartines', titre: 'Tartines', temps: 10,
+    base: [{ choix: ['pain'], q: 3 }],
+    groupes: [{ ids: ['avocat', 'tomates', 'chevre', 'mozzarella', 'feta', 'fromage_rape', 'jambon', 'saumon', 'thon', 'oeufs', 'champignons', 'epinards', 'herbes'], min: 1, max: 3 }],
+    etapes: (b, g) => ['Griller le pain.', `Garnir avec ${g}.`, 'Passer 5 min au four si fromage, sinon servir avec une salade.'],
+  },
+];
