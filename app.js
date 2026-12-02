@@ -606,9 +606,25 @@ async function importerTicket(fichiers) {
       <p class="discret">Crée-la sur console.anthropic.com, puis colle-la dans l'onglet Foyer.</p>
       <div class="barre"><button class="btn principal" data-action="onglet-fermer" data-o="foyer">Aller dans Foyer</button><button class="btn" data-action="fermer">Plus tard</button></div>`);
   }
-  ouvrir(`<h2>🧾 Lecture du ticket…</h2><p class="discret">${fichiers.length} fichier${fichiers.length > 1 ? 's' : ''}. Quelques secondes, l'IA déchiffre les abréviations.</p>`);
+  ouvrir(`<h2>🧾 Lecture du ticket…</h2>
+    <p class="discret" id="lecture-etat">Envoi de ${fichiers.length} fichier${fichiers.length > 1 ? 's' : ''}… Les produits vont s'afficher au fur et à mesure.</p>
+    <ul class="lecture" id="lecture-liste"></ul>`);
+  const etat = () => document.getElementById('lecture-etat');
+  const listeEl = () => document.getElementById('lecture-liste');
   try {
-    ticketLu = await lireTicket({ cle: E.reglages.cleApi, fichiers, ingredients: INGREDIENTS.map(i => ({ id: i.id, nom: i.nom })) });
+    ticketLu = await lireTicket({
+      cle: E.reglages.cleApi, fichiers, ingredients: INGREDIENTS.map(i => ({ id: i.id, nom: i.nom })),
+      surEntete: t => { if (etat()) etat().textContent = `${t.magasin || 'Ticket'} : lecture des produits…`; },
+      surProduit: (p, i) => {
+        if (etat()) etat().textContent = `${i + 1} produit${i ? 's' : ''} lu${i ? 's' : ''}…`;
+        const ul = listeEl();
+        if (!ul) return;
+        const li = document.createElement('li');
+        li.textContent = (p.alimentaire ? '✓ ' : '· ') + p.nom;
+        if (!p.alimentaire) li.className = 'non-alim';
+        ul.prepend(li);
+      },
+    });
     afficherTicket();
   } catch (e) {
     ouvrir(`<h2>Oups</h2><p>${esc(messageErreurIA(e, 'Le ticket n\'a pas pu être lu.'))}</p><div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);

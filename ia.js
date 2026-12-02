@@ -37,35 +37,82 @@ function enBase64(fichier) {
   });
 }
 
+// L'API réduit de toute façon les images au-delà de 1568 px : on le fait avant l'envoi (moins lourd).
+async function alleger(fichier) {
+  try {
+    const img = await createImageBitmap(fichier);
+    const echelle = Math.min(1, 1568 / Math.max(img.width, img.height));
+    const toile = document.createElement('canvas');
+    toile.width = Math.round(img.width * echelle); toile.height = Math.round(img.height * echelle);
+    toile.getContext('2d').drawImage(img, 0, 0, toile.width, toile.height);
+    const blob = await new Promise(ok => toile.toBlob(ok, 'image/jpeg', 0.88));
+    return blob && blob.size < fichier.size ? new File([blob], 'ticket.jpg', { type: 'image/jpeg' }) : fichier;
+  } catch { return fichier; }
+}
+
 const TICKET = `Tu lis des tickets de caisse de supermarché français (souvent E.Leclerc), avec leurs abréviations
 (ex. « CHIPO VOL X6 » = chipolatas de volaille x6, « EMMENT RAPE 200G » = emmental râpé 200 g).
-Tu réponds uniquement avec un objet JSON valide, sans texte autour.`;
+Tu réponds uniquement au format demandé : une ligne JSON par élément, sans aucun autre texte.`;
 
-/** Lit un ou plusieurs fichiers (photos, captures ou PDF) d'un même ticket. */
-export async function lireTicket({ cle, fichiers, ingredients }) {
+/**
+ * Lit un ou plusieurs fichiers (photos, captures ou PDF) d'un même ticket.
+ * Les produits sont transmis un par un à surProduit pendant la lecture.
+ */
+export async function lireTicket({ cle, fichiers, ingredients, surProduit, surEntete }) {
   const client = await creerClient(cle);
   const blocs = [];
   for (const f of fichiers) {
-    const data = await enBase64(f);
-    if (f.type === 'application/pdf') blocs.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } });
-    else blocs.push({ type: 'image', source: { type: 'base64', media_type: f.type || 'image/jpeg', data } });
+    if (f.type === 'application/pdf') {
+      blocs.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: await enBase64(f) } });
+    } else {
+      const img = await alleger(f);
+      blocs.push({ type: 'image', source: { type: 'base64', media_type: img.type || 'image/jpeg', data: await enBase64(img) } });
+    }
   }
   blocs.push({ type: 'text', text: `Voici un ticket de caisse${fichiers.length > 1 ? ' en plusieurs captures (attention aux lignes en double entre deux captures)' : ''}.
-Liste chaque produit acheté. Ignore les totaux, remises, points fidélité, sacs et consignes.
+Liste chaque produit acheté, dans l'ordre du ticket. Ignore totaux, remises, points fidélité, sacs et consignes.
 
-Pour chaque produit :
-- "libelle" : le texte exact du ticket
-- "nom" : un nom clair en français (ex. « Chipolatas de volaille »)
-- "ingredient" : l'identifiant le plus proche dans cette liste, ou null si aucun ne convient :
+Réponds en JSON Lines, une ligne par élément, sans texte autour.
+Première ligne : {"m":"magasin","d":"AAAA-MM-JJ ou null"}
+Puis une ligne par produit : {"l":"libellé exact du ticket","n":"nom clair en français","i":"identifiant","q":500,"u":"g"}
+- "i" : l'identifiant le plus proche dans cette liste, ou null :
 ${ingredients.map(i => `${i.id} (${i.nom})`).join(', ')}
-- "quantite" : quantité totale achetée (nombre), en tenant compte des multiplicateurs et du poids indiqué ; null si inconnue
-- "unite" : "g", "ml" ou "pièce"
-- "alimentaire" : false pour l'hygiène, l'entretien, etc.
+- "q" : quantité totale achetée (multiplicateurs et poids compris), null si inconnue
+- "u" : "g", "ml" ou "pièce"
+- ajoute "x":1 seulement pour un produit non alimentaire (hygiène, entretien…)` });
 
-Format : {"magasin":"...","date":"AAAA-MM-JJ ou null","produits":[{"libelle":"...","nom":"...","ingredient":"...","quantite":500,"unite":"g","alimentaire":true}]}` });
-  const data = await demander(client, TICKET, blocs);
-  if (!Array.isArray(data.produits)) throw new Error('Aucun produit trouvé sur ce ticket.');
-  return data;
+  const ticket = { magasin: null, date: null, produits: [] };
+  let tampon = '';
+  const traiterLigne = ligne => {
+    ligne = ligne.trim().replace(/,$/, '');
+    if (!ligne.startsWith('{')) return;
+    let o;
+    try { o = JSON.parse(ligne); } catch { return; }
+    if ('m' in o || 'd' in o) { ticket.magasin = o.m || null; ticket.date = o.d || null; surEntete?.(ticket); return; }
+    const p = { libelle: o.l || '', nom: o.n || o.l || 'Produit', ingredient: o.i || null, quantite: o.q ?? null, unite: o.u || null, alimentaire: !o.x };
+    ticket.produits.push(p);
+    surProduit?.(p, ticket.produits.length - 1);
+  };
+
+  const flux = client.beta.messages.stream({
+    model: 'claude-opus-5-5',
+    max_tokens: 32000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'low' },
+    system: TICKET,
+    messages: [{ role: 'user', content: blocs }],
+  });
+  flux.on('text', morceau => {
+    tampon += morceau;
+    let n;
+    while ((n = tampon.indexOf('\n')) >= 0) { traiterLigne(tampon.slice(0, n)); tampon = tampon.slice(n + 1); }
+  });
+  const fin = await flux.finalMessage();
+  traiterLigne(tampon);
+  if (fin.stop_reason === 'refusal') throw new Error('L\'IA a refusé de lire ce ticket. Réessaie.');
+  if (!ticket.produits.length) throw new Error('Aucun produit trouvé sur ce ticket.');
+  return ticket;
 }
 
 export async function recettesIA({ cle, reste, interdits, gouts, couverts, tempsMax }) {
