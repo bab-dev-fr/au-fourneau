@@ -1,5 +1,5 @@
 import { ouvrirScanner, lireImage, produitOFF } from './scan.js';
-import { recettesIA } from './ia.js';
+import { recettesIA, lireTicket } from './ia.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
@@ -398,7 +398,8 @@ function vueStock() {
       <span class="nom">${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
       <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption)}</button>`).join('');
   return `<div class="barre"><button class="btn principal" data-action="scanner">📷 Scanner un code-barres</button>
-      <button class="btn" data-action="editer-stock">＋ Ajouter</button></div>
+      <button class="btn" data-action="editer-stock">＋ Ajouter</button>
+      <label class="btn">🧾 Importer un ticket<input type="file" accept="image/*,application/pdf" multiple data-action="ticket" hidden></label></div>
     <form class="ligne" data-form="rapide"><input name="texte" placeholder="Ajout rapide : 6 œufs, 500 g pâtes, 2 courgettes" autocomplete="off"><button class="btn">OK</button></form>
     ${items.length ? `<div class="liste">${lignes}</div>` : '<div class="vide"><p>Ton stock est vide. Scanne tes produits ou utilise l\'ajout rapide.</p></div>'}`;
 }
@@ -584,9 +585,77 @@ async function demanderIA() {
     });
     fermer(); rendre();
   } catch (e) {
-    ouvrir(`<h2>Oups</h2><p>${esc(e.message || 'L\'IA n\'a pas répondu.')}</p><div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);
+    ouvrir(`<h2>Oups</h2><p>${esc(messageErreurIA(e, 'L\'IA n\'a pas répondu.'))}</p><div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);
   }
 }
+function messageErreurIA(e, defaut) {
+  if (e?.status === 401) return 'La clé API est refusée. Vérifie-la dans l\'onglet Foyer.';
+  if (e?.status === 402 || /credit|billing/i.test(e?.message || '')) return 'Le crédit de la clé API est épuisé. Recharge-le sur console.anthropic.com.';
+  if (e?.status === 429 || e?.status >= 500) return 'L\'IA est très demandée en ce moment. Réessaie dans une minute.';
+  if (e instanceof TypeError) return 'Pas de connexion internet ?';
+  return e?.message && !e.status ? e.message : defaut;
+}
+
+/* ---------- Import de tickets de caisse ---------- */
+let ticketLu = null;
+async function importerTicket(fichiers) {
+  fichiers = fichiers.filter(f => f.type === 'application/pdf' || f.type.startsWith('image/'));
+  if (!fichiers.length) return toast('Je n\'ai reçu ni image ni PDF de ticket.');
+  if (!E.reglages.cleApi) {
+    return ouvrir(`<h2>🧾 Ticket reçu</h2><p>Pour lire les tickets, l'appli a besoin d'une clé API Anthropic (environ 1 à 2 centimes par ticket).</p>
+      <p class="discret">Crée-la sur console.anthropic.com, puis colle-la dans l'onglet Foyer.</p>
+      <div class="barre"><button class="btn principal" data-action="onglet-fermer" data-o="foyer">Aller dans Foyer</button><button class="btn" data-action="fermer">Plus tard</button></div>`);
+  }
+  ouvrir(`<h2>🧾 Lecture du ticket…</h2><p class="discret">${fichiers.length} fichier${fichiers.length > 1 ? 's' : ''}. Quelques secondes, l'IA déchiffre les abréviations.</p>`);
+  try {
+    ticketLu = await lireTicket({ cle: E.reglages.cleApi, fichiers, ingredients: INGREDIENTS.map(i => ({ id: i.id, nom: i.nom })) });
+    afficherTicket();
+  } catch (e) {
+    ouvrir(`<h2>Oups</h2><p>${esc(messageErreurIA(e, 'Le ticket n\'a pas pu être lu.'))}</p><div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);
+  }
+}
+function afficherTicket() {
+  const unites = ['g', 'ml', 'pièce', 'tranche', 'gousse'];
+  const produits = ticketLu.produits;
+  const nbAlim = produits.filter(p => p.alimentaire !== false).length;
+  const lignes = produits.map((p, i) => {
+    const ing = ING[p.ingredient] ? p.ingredient : detecter(p.nom);
+    const u = unites.includes(p.unite) ? p.unite : (ing ? ING[ing].unite : 'pièce');
+    return `<fieldset class="produit ${p.alimentaire === false ? 'non-alim' : ''}">
+      <label class="case"><input type="checkbox" name="garder" value="${i}" ${p.alimentaire === false ? '' : 'checked'}>
+        <input name="nom-${i}" value="${esc(p.nom || p.libelle)}" aria-label="Nom du produit"></label>
+      <p class="discret">${esc(p.libelle || '')}</p>
+      <div class="ligne"><select name="ing-${i}" aria-label="Ingrédient">${optionsIngredients(ing)}</select>
+        <input name="q-${i}" type="number" step="any" min="0" value="${p.quantite ?? ''}" placeholder="?" aria-label="Quantité" class="court">
+        <select name="u-${i}" aria-label="Unité" class="court">${unites.map(x => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+    </fieldset>`;
+  }).join('');
+  ouvrir(`<h2>🧾 ${esc(ticketLu.magasin || 'Ticket')}${ticketLu.date ? ' · ' + esc(new Date(ticketLu.date).toLocaleDateString('fr-FR')) : ''}</h2>
+    <p class="discret">${produits.length} produit${produits.length > 1 ? 's' : ''} lu${produits.length > 1 ? 's' : ''}, ${nbAlim} pour la cuisine. Vérifie, décoche ce qui ne va pas dans les réserves, puis valide.</p>
+    <form data-form="ticket" class="grille">${lignes}
+      <div class="barre collante-modale"><button type="button" class="btn" data-action="fermer">Annuler</button>
+      <button class="btn principal">Ajouter au stock</button></div></form>`);
+}
+async function partageRecu() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('partage')) return;
+  history.replaceState(null, '', location.pathname);
+  onglet = 'stock'; rendre();
+  try {
+    const cache = await caches.open('partage');
+    const cles = await cache.keys();
+    const fichiers = [];
+    for (const cle of cles) {
+      const r = await cache.match(cle);
+      const blob = await r.blob();
+      fichiers.push(new File([blob], decodeURIComponent(r.headers.get('X-Nom') || 'ticket'), { type: blob.type || r.headers.get('Content-Type') }));
+      await cache.delete(cle);
+    }
+    if (fichiers.length) importerTicket(fichiers);
+    else toast('Le partage n\'a transmis aucun fichier. Essaie avec une capture d\'écran du ticket.');
+  } catch { toast('Impossible de récupérer le fichier partagé.'); }
+}
+
 function recetteIA(i) {
   const r = ideesIA[i];
   return { nom: r.nom, temps: r.temps, etapes: r.etapes || [],
@@ -596,6 +665,7 @@ function recetteIA(i) {
 /* ---------- Actions ---------- */
 const actions = {
   onglet: el => { onglet = el.dataset.o; rendre(); scrollTo(0, 0); },
+  'onglet-fermer': el => { fermer(); onglet = el.dataset.o; rendre(); scrollTo(0, 0); },
   fermer: () => fermer(),
   generer: () => {
     if (E.menu && !confirm('Remplacer les menus actuels ?')) return;
@@ -687,6 +757,10 @@ document.addEventListener('change', async e => {
       sauver(); rendre(); toast('Sauvegarde importée');
     } catch { toast('Fichier de sauvegarde invalide'); }
   }
+  if (el.dataset.action === 'ticket' && el.files.length) {
+    const fichiers = [...el.files]; el.value = '';
+    importerTicket(fichiers);
+  }
   if (el.dataset.action === 'photo-code' && el.files[0]) {
     const etat = document.getElementById('scan-etat');
     if (etat) etat.textContent = 'Lecture de la photo…';
@@ -738,6 +812,15 @@ document.addEventListener('submit', e => {
     const id = form.dataset.id;
     if (id) Object.assign(E.personnes.find(x => x.id === id), data); else E.personnes.push({ id: uid(), ...data });
     sauver(); fermer(); rendre();
+  } else if (type === 'ticket') {
+    const garder = f.getAll('garder');
+    for (const i of garder) {
+      const q = f.get(`q-${i}`);
+      E.stock.push({ id: uid(), nom: f.get(`nom-${i}`).trim() || 'Produit', ing: f.get(`ing-${i}`) || null,
+        q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: '' });
+    }
+    ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
+    toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);
   } else if (type === 'cle') {
     E.reglages.cleApi = f.get('cle').trim(); sauver(); toast(E.reglages.cleApi ? 'Clé enregistrée sur cet appareil' : 'Clé retirée');
   } else if (type === 'code') {
@@ -759,3 +842,4 @@ function toast(msg) {
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 rendre();
+partageRecu();

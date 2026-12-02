@@ -143,4 +143,12 @@ dialog li { margin-bottom: 4px; }
 }
 #toast.visible { opacity: 1; transform: translate(-50%, 0); }
 details summary { cursor: pointer; }
+.produit { display: grid; gap: 4px; }
+.produit .case { margin: 0; width: 100%; }
+.produit .case input:not([type=checkbox]) { flex: 1; font-weight: 600; }
+.produit p { margin: 0; font-size: .78rem; font-family: ui-monospace, monospace; }
+.produit .ligne { margin: 0; }
+.produit .court { flex: 0 0 76px; }
+.produit.non-alim { opacity: .6; }
+.collante-modale { position: sticky; bottom: -16px; background: var(--surface); padding: 8px 0; margin: 0; }
 [hidden] { display: none !important; }
