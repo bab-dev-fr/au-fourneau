@@ -867,7 +867,11 @@ const actions = {
   },
   inviter: async () => {
     const f = sync.foyer(), lien = lienInvitation(f.code);
-    const texte = `Rejoins notre foyer sur Au fourneau pour partager le stock et la liste de courses : ${lien}\n(code : ${formaterCode(f.code)})`;
+    const texte = `Rejoins notre foyer sur Au fourneau pour partager le stock et la liste de courses 🛒\n\n`
+      + `1. Ouvre ce lien dans Chrome (ou Safari sur iPhone), pas dans WhatsApp : ${lien}\n`
+      + `2. Appuie sur « Rejoindre »\n`
+      + `3. Installe l'appli : menu du navigateur → « Ajouter à l'écran d'accueil »\n\n`
+      + `Sur iPhone, une fois l'appli installée, ouvre-la et entre ce code dans Foyer → Rejoindre : ${formaterCode(f.code)}`;
     try {
       if (navigator.share) await navigator.share({ title: 'Au fourneau', text: texte });
       else { await navigator.clipboard.writeText(texte); toast('Invitation copiée'); }
