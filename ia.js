@@ -173,3 +173,34 @@ Format de réponse :
   if (!Array.isArray(data.recettes) || !data.recettes.length) throw new Error('L\'IA n\'a proposé aucune recette.');
   return data.recettes;
 }
+
+/**
+ * Lit une recette photographiée (livre, fiche, écran) et la renvoie structurée.
+ * Les quantités « q » sont données pour l'ensemble des portions, dans l'unité de l'ingrédient reconnu.
+ */
+export async function lireRecette({ cle, fichiers, ingredients }) {
+  const client = await creerClient(cle);
+  const blocs = await preparerBlocs(fichiers);
+  blocs.push({ type: 'text', text: `Voici ${fichiers.length > 1 ? 'les pages d\'une recette' : 'une recette'} de cuisine. Recopie-la fidèlement, en français.
+
+Format de réponse :
+{"nom":"...","portions":4,"temps":30,
+"ingredients":[{"nom":"tel qu'écrit, sans la quantité","texte":"quantité telle qu'écrite (ex. 2 c. à soupe)","i":"identifiant ou null","q":200}],
+"placard":["sel","poivre"],
+"etapes":["...","..."]}
+
+- "portions" : nombre de personnes indiqué, sinon ton estimation
+- "temps" : temps total en minutes (préparation + cuisson), estimé s'il n'est pas écrit
+- "i" : l'identifiant le plus proche dans cette liste (unité entre crochets), ou null :
+${ingredients.map(i => `${i.id} (${i.nom}) [${i.unite}]`).join(', ')}
+- "q" : quantité totale pour toutes les portions, convertie dans l'unité entre crochets de cet identifiant ; null si impossible
+- "placard" : sel, poivre, huile, épices et autres basiques qu'il suffit d'avoir sous la main
+- "etapes" : les étapes de la recette, une par entrée, sans les numéros` });
+  const data = await demander(client, LECTURE_RECETTE, blocs);
+  if (!data.nom || !Array.isArray(data.etapes)) throw new Error('Je n\'ai pas trouvé de recette sur cette photo.');
+  return data;
+}
+
+const LECTURE_RECETTE = `Tu recopies fidèlement des recettes de cuisine photographiées (livres, fiches, écrans, écriture manuscrite).
+Tu n'inventes rien : si une information manque, tu fais l'estimation demandée.
+Tu réponds uniquement avec un objet JSON valide, sans texte autour.`;

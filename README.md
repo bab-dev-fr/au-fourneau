@@ -38,6 +38,9 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 - **Photo de produits** : photographier des étiquettes (viandes congelées, boucherie, placards).
   L'IA lit nom, poids et date imprimée. Rangé au congélateur, la date devient une estimation
   (date lue + 6 mois, modifiable) et le produit est marqué ❄️.
+- **Recettes** : prendre une recette en photo (livre, fiche, carnet, capture) ; l'IA la recopie,
+  on vérifie, et elle est gardée pour le foyer (partagée). Nos recettes entrent dans les menus,
+  les idées et la liste de courses. Saisie à la main possible.
 - **Idées** : recettes et modèles d'improvisation (omelette, poêlée, salade, velouté, wraps, tartines)
   avec ce qui n'est pas réservé aux menus. Option IA (Claude) avec une clé API Anthropic.
 

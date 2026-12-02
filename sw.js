@@ -1,6 +1,6 @@
 // Fonctionnement hors ligne (réseau d'abord, cache en secours)
 // + réception des tickets partagés depuis d'autres applis (Android).
-const CACHE = 'menus-v9';
+const CACHE = 'menus-v10';
 const PARTAGE = 'partage';
 const FICHIERS = ['./', 'index.html', 'style.css', 'recettes.js', 'app.js', 'scan.js', 'ia.js', 'sync.js', 'config.js', 'manifest.webmanifest', 'icon.svg'];
 

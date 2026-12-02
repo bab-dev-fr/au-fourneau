@@ -1,15 +1,18 @@
 import { ouvrirScanner, lireImage, produitOFF } from './scan.js';
-import { recettesIA, lireTicket, lirePhotos } from './ia.js';
+import { recettesIA, lireTicket, lirePhotos, lireRecette } from './ia.js';
 import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
+// Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
+const recette = id => RECETTE[id] || E.recettes.find(r => r.id === id);
+const toutesRecettes = () => [...RECETTES, ...E.recettes];
 INGREDIENTS.forEach(i => { i._mots = [i.nom, ...i.mots].map(norm); });
 
 const defaut = () => ({
-  personnes: [], stock: [], menu: null, coches: {}, extras: [],
+  personnes: [], stock: [], menu: null, coches: {}, extras: [], recettes: [],
   lieux: [{ id: 'frigo', nom: 'Frigo', type: 'frais' }, { id: 'congelateur', nom: 'Congélateur', type: 'congel' },
     { id: 'placard', nom: 'Placard', type: 'ambiant' }],
   reglages: { jours: 7, repas: ['soir'], tempsMax: 30, couverts: 0, cleApi: '' },
@@ -36,7 +39,7 @@ function sauver() {
 }
 
 /* ---------- Partage familial ---------- */
-const COLLECTIONS = { stock: 'stock', personne: 'personnes', extra: 'extras', lieu: 'lieux' };
+const COLLECTIONS = { stock: 'stock', personne: 'personnes', extra: 'extras', lieu: 'lieux', recette: 'recettes' };
 function elementsPartages() {
   const o = {};
   for (const [type, col] of Object.entries(COLLECTIONS)) for (const x of E[col]) o[`${type}:${x.id}`] = x;
@@ -209,7 +212,8 @@ function interditPour(ing, p) {
   return false;
 }
 const interdit = id => E.personnes.filter(p => interditPour(ING[id], p));
-const compatible = r => r.ing.every(x => interdit(x.i).length === 0);
+const compatible = r => r.ing.every(x => interdit(x.i).length === 0)
+  && (r.autres || []).every(a => { const id = detecter(a.nom); return !id || interdit(id).length === 0; });
 
 const MOTS_CATEGORIE = { viande: 'viande', poisson: 'poisson', fromage: 'fromage', legume: 'legume', feculent: 'feculent', 'fruit de mer': 'poisson', laitage: 'laitier', legumineuse: 'legumineuse' };
 function goutVise(gout, ids) {
@@ -241,18 +245,19 @@ function appreciation(id) {
 
 /* ---------- Menus ---------- */
 function principale(r) {
-  return r.ing.map(x => ING[x.i].cat).find(c => ['viande', 'poisson', 'legumineuse', 'oeuf'].includes(c)) || 'autre';
+  return r.ing.map(x => ING[x.i]?.cat).find(c => ['viande', 'poisson', 'legumineuse', 'oeuf'].includes(c)) || 'autre';
 }
 function scoreMenu(r, d) {
-  let s = avisRecette(r).score + (35 - r.temps) / 5;
+  let s = avisRecette(r).score + (35 - r.temps) / 5 + (r.perso ? 2 : 0);   // nos recettes passent un peu avant
   for (const x of r.ing) {
     const k = d[x.i];
     if (k && (k.q > 0 || k.inconnu)) { s += 1; if (k.urgence <= 3) s += 2; }
   }
   return s;
 }
-function candidats() {
-  return RECETTES.filter(r => compatible(r) && r.temps <= E.reglages.tempsMax);
+// tous : pour un choix à la main, nos recettes restent proposées même si elles sont plus longues.
+function candidats(tous = false) {
+  return toutesRecettes().filter(r => compatible(r) && (r.temps <= E.reglages.tempsMax || (tous && r.perso)));
 }
 function choisir(cands, d, pris, prec) {
   let pool = cands.filter(r => !pris.has(r.id));
@@ -284,7 +289,7 @@ function besoins() {
   for (const j of E.menu?.jours || []) {
     if (j.date < auj) continue;
     for (const [m, id] of Object.entries(j.repas)) {
-      const r = RECETTE[id];
+      const r = recette(id);
       if (!r || j.cuisine?.[m]) continue;
       for (const x of r.ing) {
         const e = b[x.i] ||= { q: 0, recettes: [] };
@@ -338,7 +343,7 @@ function qDefaut(id) {
 }
 function ideesRecettes(reste) {
   const n = nbCouverts(), out = [], auMenu = new Set(Object.values(E.menu?.jours || []).flatMap(j => Object.values(j.repas)));
-  for (const r of RECETTES) {
+  for (const r of toutesRecettes()) {
     if (!compatible(r) || auMenu.has(r.id)) continue;
     const utilise = [], manque = [];
     for (const x of r.ing) {
@@ -351,7 +356,7 @@ function ideesRecettes(reste) {
     const score = utilise.length * 2 - manque.length * 4 + utilise.reduce((s, i) => s + pointsUrgence(reste[i].urgence), 0)
       + avisRecette(r).score + (35 - r.temps) / 5 + Math.random() * alea;
     out.push({ type: 'recette', id: r.id, nom: r.nom, temps: r.temps, utilise, manque, score,
-      lignes: r.ing.map(x => ({ i: x.i, q: x.q * n })), etapes: r.etapes, placard: r.placard });
+      lignes: lignesRecette(r, n), etapes: r.etapes, placard: r.placard });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 6);
 }
@@ -389,7 +394,7 @@ function ideesModeles(reste) {
 
 /* ---------- Rendu ---------- */
 const vue = document.getElementById('vue');
-const TITRES = { menus: 'Menus de la semaine', courses: 'Liste de courses', stock: 'Mes réserves', idees: 'Idées avec les restes', foyer: 'Le foyer' };
+const TITRES = { menus: 'Menus de la semaine', courses: 'Liste de courses', stock: 'Mes réserves', idees: 'Idées avec les restes', recettes: 'Mes recettes', foyer: 'Le foyer' };
 
 // Ne pas effacer ce que quelqu'un est en train de taper quand une mise à jour arrive.
 let rendreEnAttente = false;
@@ -403,7 +408,7 @@ vue.addEventListener('focusout', () => { if (rendreEnAttente) { rendreEnAttente 
 function rendre() {
   document.getElementById('titre').textContent = TITRES[onglet];
   document.querySelectorAll('.onglets button').forEach(b => b.classList.toggle('actif', b.dataset.onglet === onglet));
-  vue.innerHTML = { menus: vueMenus, courses: vueCourses, stock: vueStock, idees: vueIdees, foyer: vueFoyer }[onglet]();
+  vue.innerHTML = { menus: vueMenus, courses: vueCourses, stock: vueStock, idees: vueIdees, recettes: vueRecettes, foyer: vueFoyer }[onglet]();
   if (onglet === 'stock' && rechercheStock) filtrerStock();
 }
 // Pendant une recherche : on ouvre tous les groupes et toucher un produit propose de le retirer.
@@ -435,7 +440,7 @@ function vueMenus() {
     const passe = j.date < aujourdhui();
     const nom = new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
     const repas = Object.entries(j.repas).map(([moment, id]) => {
-      const r = RECETTE[id];
+      const r = recette(id);
       if (!r) return `<div class="repas"><span class="moment">${moment}</span><button class="lien" data-action="changer" data-j="${ji}" data-m="${moment}">Choisir un plat</button></div>`;
       const a = avisRecette(r), fait = j.cuisine?.[moment];
       return `<div class="repas ${fait ? 'fait' : ''}">
@@ -557,6 +562,72 @@ function vueIdees() {
     ${ideesCourantes.length ? ideesCourantes.map((x, i) => carteIdee(x, i, reste)).join('') : '<div class="carte info">Pas assez d\'ingrédients compatibles pour une idée. Essaie l\'IA ou ajoute quelques produits.</div>'}`;
 }
 
+/* ---------- Mes recettes ---------- */
+function vueRecettes() {
+  const carte = r => `<button class="article" data-action="voir-recette" data-id="${r.id}" data-nom="${esc(norm(r.nom))}">
+    <span class="nom">${esc(r.nom)}</span><span class="meta">⏱ ${r.temps} min${r.portions ? ` · ${r.portions} pers.` : ''}</span></button>`;
+  const miennes = [...E.recettes].sort((a, b) => a.nom.localeCompare(b.nom));
+  return `<div class="barre"><label class="btn principal">📸 Photo d'une recette<input type="file" accept="image/*,application/pdf" multiple data-action="photo-recette" hidden></label>
+      <button class="btn" data-action="editer-recette">✍️ Écrire une recette</button></div>
+    ${miennes.length ? `<section class="rayon"><h2>Nos recettes <span class="compte">${miennes.length}</span></h2><div class="liste">${miennes.map(carte).join('')}</div></section>`
+      : `<div class="carte info"><h2>📖 Garde tes recettes ici</h2>
+        <p>Prends en photo une recette (livre, fiche, carnet, capture d'écran) : l'IA la recopie, tu vérifies, et elle est gardée ici pour toute la famille.</p>
+        <p class="discret">Tes recettes entrent ensuite dans les menus et les idées, comme celles de l'appli, en passant un peu devant.</p></div>`}
+    <details class="rayon"><summary><h2>Recettes de l'appli <span class="compte">${RECETTES.length}</span></h2></summary>
+      <div class="liste">${RECETTES.map(carte).join('')}</div></details>`;
+}
+let numLigneRecette = 0;
+function ligneIngredient(x = {}) {
+  const k = numLigneRecette++;
+  return `<fieldset class="produit ingr" data-k="${k}">
+    <div class="ligne"><input name="n-${k}" value="${esc(x.nom || '')}" placeholder="Ingrédient" aria-label="Ingrédient" data-auto-ingr="${k}">
+      <button type="button" class="icone" aria-label="Retirer cet ingrédient" data-action="retirer-ingr">✕</button></div>
+    <div class="ligne"><select name="i-${k}" aria-label="Ingrédient reconnu" data-ingr="${k}">${optionsIngredients(x.i)}</select>
+      <input name="q-${k}" type="number" step="any" min="0" value="${x.q ?? ''}" placeholder="?" aria-label="Quantité" class="court">
+      <span class="unite" id="u-${k}">${esc(ING[x.i]?.unite || '')}</span></div>
+    <input name="t-${k}" value="${esc(x.texte || '')}" placeholder="Quantité écrite (ex. 2 c. à soupe)" aria-label="Quantité écrite">
+  </fieldset>`;
+}
+// brouillon : recette lue par l'IA (quantités pour toutes les portions)
+function editerRecette(id, brouillon) {
+  const r = id && E.recettes.find(x => x.id === id);
+  const portions = r?.portions || brouillon?.portions || 4;
+  const ingr = r ? [...r.ing.map(x => ({ nom: x.nom || ING[x.i]?.nom, i: x.i, q: x.q ? Math.round(x.q * portions * 100) / 100 : null, texte: x.texte })),
+      ...(r.autres || []).map(a => ({ nom: a.nom, texte: a.texte }))]
+    : (brouillon?.ingredients || []).map(x => ({ nom: x.nom, i: ING[x.i] ? x.i : detecter(x.nom || ''), q: x.q ?? null, texte: x.texte }));
+  const d = r || brouillon || {};
+  ouvrir(`<h2>${r ? 'Modifier la recette' : brouillon ? '📖 Recette lue' : '✍️ Nouvelle recette'}</h2>
+    ${brouillon ? '<p class="discret">Vérifie ce que l\'IA a lu. Les ingrédients reconnus servent aux menus, à la liste de courses et au stock.</p>' : ''}
+    <form data-form="recette" data-id="${r ? r.id : ''}" class="grille">
+      <label>Nom <input name="nom" required value="${esc(d.nom || '')}" autocomplete="off"></label>
+      <div class="ligne"><label>Temps (min) <input name="temps" type="number" min="1" value="${d.temps || 30}"></label>
+        <label>Pour (personnes) <input name="portions" type="number" min="1" value="${portions}"></label></div>
+      <h3>Ingrédients <span class="discret">(quantités pour ce nombre de personnes)</span></h3>
+      <div id="ingredients-recette" class="grille">${(ingr.length ? ingr : [{}]).map(ligneIngredient).join('')}</div>
+      <button type="button" class="lien" data-action="ajouter-ingr">＋ Ajouter un ingrédient</button>
+      <label>À avoir au placard <input name="placard" value="${esc((d.placard || []).map(p => ING[p]?.nom ? minus(ING[p].nom) : p).join(', '))}" placeholder="sel, poivre, huile…"></label>
+      <label>Étapes <span class="discret">(une par ligne)</span><textarea name="etapes" rows="8">${esc((d.etapes || []).join('\n'))}</textarea></label>
+      <div class="barre collante-modale"><button type="button" class="btn" data-action="fermer">Annuler</button>
+      <button class="btn principal">${r ? 'Enregistrer' : 'Garder la recette'}</button></div></form>`);
+}
+async function importerRecette(fichiers) {
+  fichiers = fichiers.filter(f => f.type.startsWith('image/') || f.type === 'application/pdf');
+  if (!fichiers.length) return toast('Aucune photo reçue.');
+  if (!E.reglages.cleApi) {
+    return ouvrir(`<h2>📖 Photo reçue</h2><p>Pour lire une recette, l'appli a besoin d'une clé API Anthropic (quelques centimes par recette).</p>
+      <p class="discret">Crée-la sur console.anthropic.com, puis colle-la dans l'onglet Foyer. Tu peux aussi l'écrire à la main.</p>
+      <div class="barre"><button class="btn principal" data-action="onglet-fermer" data-o="foyer">Aller dans Foyer</button><button class="btn" data-action="editer-recette">✍️ Écrire</button></div>`);
+  }
+  ouvrir(`<h2>📖 Lecture de la recette…</h2><p class="discret">Quelques secondes : l'IA recopie le texte et repère les ingrédients.</p>`);
+  try {
+    const brouillon = await lireRecette({ cle: E.reglages.cleApi, fichiers,
+      ingredients: INGREDIENTS.map(i => ({ id: i.id, nom: i.nom, unite: i.unite })) });
+    editerRecette(null, brouillon);
+  } catch (e) {
+    ouvrir(`<h2>Oups</h2><p>${esc(messageErreurIA(e, 'La recette n\'a pas pu être lue.'))}</p><div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);
+  }
+}
+
 const formaterCode = c => (c || '').match(/.{1,4}/g)?.join('-') || '';
 function lienInvitation(code) { return `${location.origin}${location.pathname}?foyer=${encodeURIComponent(code)}`; }
 function vuePartage() {
@@ -641,17 +712,24 @@ function htmlRecette({ nom, temps, lignes, etapes, placard = [], alertes = [] },
     <h3>Étapes</h3><ol>${etapes.map(e => `<li>${esc(e)}</li>`).join('')}</ol>
     <div class="barre">${bouton || ''}<button class="btn" data-action="fermer">Fermer</button></div>`;
 }
+function lignesRecette(r, n) {
+  const pour = r.portions && r.portions !== n ? ` (pour ${r.portions})` : '';
+  return [...r.ing.map(x => ({ i: x.i, q: x.q ? x.q * n : null, texte: x.q ? undefined : x.texte })),
+    ...(r.autres || []).map(a => ({ i: null, nom: a.nom, texte: (a.texte || '') + pour }))];
+}
 function voirRecette(id, ji, m) {
-  const r = RECETTE[id], n = nbCouverts();
+  const r = recette(id), n = nbCouverts();
+  if (!r) return toast('Cette recette n\'existe plus.');
   const fait = ji != null && E.menu.jours[ji].cuisine?.[m];
-  const bouton = ji == null ? '' : fait
+  const bouton = ji == null ? (r.perso ? `<button class="btn danger" data-action="suppr-recette" data-id="${r.id}">Supprimer</button>
+      <button class="btn" data-action="editer-recette" data-id="${r.id}">✏️ Modifier</button>` : '') : fait
     ? `<button class="btn" data-action="annuler-cuisine" data-j="${ji}" data-m="${m}">Pas encore cuisiné</button>`
     : `<button class="btn principal" data-action="cuisine" data-j="${ji}" data-m="${m}">C'est cuisiné ✓</button>`;
-  ouvrir(htmlRecette({ ...r, lignes: r.ing.map(x => ({ i: x.i, q: x.q ? x.q * n : null })), alertes: avisRecette(r).alertes }, bouton));
+  ouvrir(htmlRecette({ ...r, lignes: lignesRecette(r, n), alertes: avisRecette(r).alertes }, bouton));
 }
 function choisirPlat(ji, m) {
   const d = dispo();
-  const liste = candidats().map(r => ({ r, s: scoreMenu(r, d) })).sort((a, b) => b.s - a.s);
+  const liste = candidats(true).map(r => ({ r, s: scoreMenu(r, d) })).sort((a, b) => b.s - a.s);
   ouvrir(`<h2>Choisir un plat</h2><input class="recherche" placeholder="Rechercher…" data-filtre>
     <div class="liste">${liste.map(({ r }) => {
       const a = avisRecette(r);
@@ -938,7 +1016,7 @@ const actions = {
     j.repas[el.dataset.m] = r.id; sauver(); fermer(); rendre();
   },
   cuisine: el => {
-    const j = E.menu.jours[+el.dataset.j], m = el.dataset.m, r = RECETTE[j.repas[m]];
+    const j = E.menu.jours[+el.dataset.j], m = el.dataset.m, r = recette(j.repas[m]);
     deduire(r.ing.map(x => ({ i: x.i, q: x.q * nbCouverts() })));
     (j.cuisine ||= {})[m] = true; sauver(); fermer(); rendre();
     toast('Bon appétit ! Le stock a été mis à jour.');
@@ -986,6 +1064,18 @@ const actions = {
         <div class="barre collante-modale"><button type="button" class="btn" data-action="fermer">Annuler</button>
         <button class="btn principal">Ranger</button></div></form>`);
   },
+  'voir-recette': el => voirRecette(el.dataset.id),
+  'editer-recette': el => editerRecette(el.dataset.id),
+  'suppr-recette': el => {
+    const r = E.recettes.find(x => x.id === el.dataset.id);
+    if (!r || !confirm(`Supprimer la recette « ${r.nom} » ?`)) return;
+    E.recettes = E.recettes.filter(x => x !== r); sauver(); fermer(); rendre(); toast('Recette supprimée');
+  },
+  'ajouter-ingr': () => {
+    document.getElementById('ingredients-recette').insertAdjacentHTML('beforeend', ligneIngredient());
+    document.querySelector('#ingredients-recette fieldset:last-child input')?.focus();
+  },
+  'retirer-ingr': el => el.closest('fieldset').remove(),
   'suppr-lieu': el => {
     const l = lieuDe(el.dataset.id);
     if (!l) return;
@@ -1086,6 +1176,11 @@ document.addEventListener('change', async e => {
     const fichiers = [...el.files]; el.value = '';
     importerTicket(fichiers);
   }
+  if (el.dataset.action === 'photo-recette' && el.files.length) {
+    const fichiers = [...el.files]; el.value = '';
+    importerRecette(fichiers);
+  }
+  if (el.dataset.ingr) document.getElementById('u-' + el.dataset.ingr).textContent = ING[el.value]?.unite || '';
   if (el.dataset.action === 'photos' && el.files.length) {
     const fichiers = [...el.files]; el.value = '';
     importerTicket(fichiers, true, 'photos');
@@ -1118,6 +1213,11 @@ document.addEventListener('input', e => {
     if (id && !sel.dataset.touche) { sel.value = id; el.form.elements.u.value = ING[id].unite; }
   }
   if (el.matches('select[name=ing]')) el.dataset.touche = '1';
+  if (el.dataset.autoIngr) {
+    const sel = el.form.elements['i-' + el.dataset.autoIngr], id = detecter(el.value);
+    if (id && !sel.dataset.touche) { sel.value = id; document.getElementById('u-' + el.dataset.autoIngr).textContent = ING[id].unite; }
+  }
+  if (el.dataset.ingr) el.dataset.touche = '1';
   if (el.id === 'recherche-stock') { rechercheStock = el.value; filtrerStock(); }
   if (el.matches('[data-filtre]')) {
     const q = norm(el.value);
@@ -1159,6 +1259,22 @@ document.addEventListener('submit', e => {
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
     toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);
+  } else if (type === 'recette') {
+    const portions = Math.max(1, +f.get('portions') || 1);
+    const ing = [], autres = [];
+    form.querySelectorAll('fieldset.ingr').forEach(fs => {
+      const k = fs.dataset.k, nom = f.get(`n-${k}`).trim(), i = f.get(`i-${k}`), q = f.get(`q-${k}`), texte = f.get(`t-${k}`).trim();
+      if (!nom && !i) return;
+      if (i) ing.push({ i, q: q === '' ? null : Math.round(+q / portions * 100) / 100, nom: nom || ING[i].nom, texte });
+      else autres.push({ nom, texte });
+    });
+    const placard = f.get('placard').split(',').map(x => x.trim()).filter(Boolean).map(x => detecter(x) || x);
+    const data = { perso: true, nom: f.get('nom').trim(), temps: Math.max(1, +f.get('temps') || 30), portions, ing, autres, placard,
+      etapes: f.get('etapes').split('\n').map(x => x.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean) };
+    const existante = form.dataset.id && E.recettes.find(x => x.id === form.dataset.id);
+    if (existante) Object.assign(existante, data); else E.recettes.push({ id: 'perso-' + uid(), ...data });
+    sauver(); fermer(); onglet = 'recettes'; rendre();
+    toast(existante ? 'Recette enregistrée' : `« ${data.nom} » est gardée dans tes recettes`);
   } else if (type === 'ranger-lot') {
     const cible = f.get('cible'), ids = new Set(f.getAll('id'));
     if (!cible || !ids.size) return toast(ids.size ? 'Choisis un endroit' : 'Coche au moins un produit');
