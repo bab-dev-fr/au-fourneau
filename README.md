@@ -30,7 +30,8 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   tri par date, par type de produit ou par endroit (frigo, congélateur, placard), groupes repliables.
   « Retirer en scannant » : scanner un produit qu'on sort pour le retirer (tout ou en partie).
   Barre de recherche : on tape le nom d'un produit utilisé et on le retire en un geste.
-  Sans peser : niveau en un geste (entamé, à moitié, presque fini) ; « presque fini » l'ajoute à la liste de courses.
+  Sans peser : la pastille au bout de chaque ligne change le niveau à chaque toucher (⚪ plein, 🟢 entamé,
+  🟡 à moitié, 🔴 presque fini) ; « presque fini » l'ajoute à la liste de courses.
 - **Produits du quotidien** : jambon, yaourts, goûters… ne sont pas suivis dans les réserves (rien à noter quand on en mange).
   On les marque sur une ligne de ticket ou depuis le stock, l'appli s'en souvient (liste dans Foyer). Si un menu en a besoin,
   ils passent dans les courses et, à l'import du ticket, seule la quantité utile à la recette est gardée en stock.

@@ -162,6 +162,18 @@ const texteNiveau = s => NIVEAUX[s.niveau] ? `${NIVEAUX[s.niveau].icone} ${minus
 const boutonsNiveau = s => `<p class="discret">Sans peser, dis où tu en es :</p>
   <div class="niveaux">${Object.entries(NIVEAUX).map(([k, n]) => `<button type="button" class="btn ${s.niveau === k ? 'actif' : ''}"
     data-action="niveau" data-id="${s.id}" data-n="${k}">${n.icone} ${n.nom}</button>`).join('')}</div>`;
+// n = clé de NIVEAUX, ou null pour revenir à « plein ». Renvoie true si ajouté aux courses.
+function poserNiveau(s, n) {
+  const aQ = s.q != null && s.q !== '';
+  if (!n) {
+    if (aQ && s.qInit != null) s.q = s.qInit;
+    delete s.niveau; delete s.qInit;
+    return false;
+  }
+  if (aQ) { s.qInit ??= +s.q; s.q = Math.round(s.qInit * NIVEAUX[n].part * 100) / 100; }
+  s.niveau = n;
+  return n === 'presque' && ajouterCourses(s.nom);
+}
 function ajouterCourses(nom) {
   if (E.extras.some(x => !x.fait && norm(x.nom) === norm(nom))) return false;
   E.extras.push({ id: uid(), nom, fait: false });
@@ -440,7 +452,7 @@ function filtrerStock() {
   vue.querySelectorAll('[data-cherche]').forEach(b => {
     const ok = !q || b.dataset.cherche.includes(q);
     b.hidden = !ok; trouves += ok;
-    b.dataset.action = q ? 'retirer-choix' : 'editer-stock';
+    b.querySelector('.corps').dataset.action = q ? 'retirer-choix' : 'editer-stock';
   });
   vue.querySelectorAll('details.groupe').forEach(d => {
     d.hidden = !!q && !d.querySelector('[data-cherche]:not([hidden])');
@@ -531,9 +543,10 @@ document.addEventListener('toggle', e => {
 }, true);
 function vueStock() {
   const items = [...E.stock].sort((a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999') || a.nom.localeCompare(b.nom));
-  const ligne = s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}" data-cherche="${esc(norm(`${s.nom} ${ING[s.ing]?.nom || ''}`))}">
+  const ligne = s => `<div class="ligne-stock" data-cherche="${esc(norm(`${s.nom} ${ING[s.ing]?.nom || ''}`))}"><button class="article stock corps" data-action="editer-stock" data-id="${s.id}">
       <span class="nom">${estCongel(s.lieu) ? '❄️ ' : ''}${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
-      <span class="qte">${s.niveau ? texteNiveau(s) : s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}${s.pourMenus ? ' <span class="badge">🍽️ menus</span>' : ''}</span>${badgePeremption(s.peremption, s.lieu)}</button>`;
+      <span class="qte">${s.niveau ? texteNiveau(s) : s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}${s.pourMenus ? ' <span class="badge">🍽️ menus</span>' : ''}</span>${badgePeremption(s.peremption, s.lieu)}</button>
+      <button type="button" class="jauge" data-action="jauge" data-id="${s.id}" aria-label="Niveau de ${esc(s.nom)} : ${NIVEAUX[s.niveau] ? minus(NIVEAUX[s.niveau].nom) : 'plein'}, toucher pour changer">${NIVEAUX[s.niveau]?.icone || '⚪'}</button></div>`;
   const tri = `<div class="segments" role="group" aria-label="Trier le stock">${Object.entries(TRIS).map(([k, v]) =>
     `<button type="button" data-action="tri-stock" data-t="${k}" aria-pressed="${k === triStock}">${v}</button>`).join('')}</div>`;
   const lignes = groupesStock(items).map(([g, titre, l]) => titre
@@ -1125,11 +1138,19 @@ const actions = {
   niveau: el => {
     const s = E.stock.find(x => x.id === el.dataset.id), n = NIVEAUX[el.dataset.n];
     if (!s || !n) return;
-    if (s.q != null && s.q !== '') { s.qInit ??= +s.q; s.q = Math.round(s.qInit * n.part * 100) / 100; }
-    s.niveau = el.dataset.n;
-    const rachete = el.dataset.n === 'presque' && ajouterCourses(s.nom);
+    const rachete = poserNiveau(s, el.dataset.n);
     sauver(); fermer(); rendre();
     toast(`${s.nom} : ${minus(n.nom)}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
+  },
+  // Dans la liste : chaque toucher passe au niveau suivant (plein → entamé → à moitié → presque fini → plein).
+  jauge: el => {
+    const s = E.stock.find(x => x.id === el.dataset.id);
+    if (!s) return;
+    const ordre = [null, ...Object.keys(NIVEAUX)];
+    const n = ordre[(ordre.indexOf(s.niveau ?? null) + 1) % ordre.length];
+    const rachete = poserNiveau(s, n);
+    sauver(); rendre();
+    toast(`${s.nom} : ${n ? minus(NIVEAUX[n].nom) : 'plein'}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
   },
   'quotidien-stock': el => {
     const s = E.stock.find(x => x.id === el.dataset.id);
