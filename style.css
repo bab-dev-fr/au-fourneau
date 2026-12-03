@@ -181,3 +181,13 @@ details.groupe > summary h2 { flex: 1; }
 .ingr .unite { flex: 0 0 auto; align-self: center; color: var(--discret); font-size: .85rem; min-width: 3ch; }
 .ingr .ligne input:first-child { flex: 1; font-weight: 600; }
 textarea { width: 100%; font: inherit; }
+
+/* Produits du quotidien et niveaux */
+.produit .quot { font-size: .9rem; }
+.produit:has(.quot input:checked) .ligne,
+.produit:has(.quot input:checked) .date-produit { opacity: .45; }
+.niveaux { display: flex; flex-wrap: wrap; gap: .4rem; }
+.btn.actif { outline: 2px solid var(--accent); }
+.puces { display: flex; flex-wrap: wrap; gap: .4rem; }
+.puce { display: inline-flex; align-items: center; gap: .2rem; padding: .15rem .3rem .15rem .7rem; border-radius: 999px; background: var(--accent-doux); }
+.puce .icone { padding: .2rem .4rem; }

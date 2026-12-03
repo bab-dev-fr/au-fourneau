@@ -15,7 +15,7 @@ const defaut = () => ({
   personnes: [], stock: [], menu: null, coches: {}, extras: [], recettes: [],
   lieux: [{ id: 'frigo', nom: 'Frigo', type: 'frais' }, { id: 'congelateur', nom: 'Congélateur', type: 'congel' },
     { id: 'placard', nom: 'Placard', type: 'ambiant' }],
-  reglages: { jours: 7, repas: ['soir'], tempsMax: 30, couverts: 0, cleApi: '' },
+  reglages: { jours: 7, repas: ['soir'], tempsMax: 30, couverts: 0, cleApi: '', quotidien: [] },
 });
 let E = charger();
 let onglet = 'menus';
@@ -144,6 +144,28 @@ function badgePeremption(date, lieu) {
   if (j === 0) return '<span class="badge rouge">aujourd\'hui</span>';
   if (j <= 3) return `<span class="badge orange">J-${j}</span>`;
   return `<span class="badge">${new Date(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>`;
+}
+
+/* ---------- Produits du quotidien (non suivis) et niveaux ---------- */
+// Ce qu'on mange au fil des jours (jambon, yaourts…) n'entre pas dans les réserves : l'appli s'en souvient.
+const cleQuotidien = (ing, nom) => ing ? `i:${ing}` : `n:${norm(nom)}`;
+const estQuotidien = cle => E.reglages.quotidien.some(q => q.cle === cle);
+function retenirQuotidien(cle, nom) { if (!estQuotidien(cle)) E.reglages.quotidien.push({ cle, nom }); }
+function oublierQuotidien(cle) { E.reglages.quotidien = E.reglages.quotidien.filter(q => q.cle !== cle); }
+// Niveau en un geste, sans peser. La quantité suit si elle est connue.
+const NIVEAUX = {
+  entame: { nom: 'Entamé', icone: '🟢', part: 0.75 },
+  moitie: { nom: 'À moitié', icone: '🟡', part: 0.5 },
+  presque: { nom: 'Presque fini', icone: '🔴', part: 0.15 },
+};
+const texteNiveau = s => NIVEAUX[s.niveau] ? `${NIVEAUX[s.niveau].icone} ${minus(NIVEAUX[s.niveau].nom)}` : '';
+const boutonsNiveau = s => `<p class="discret">Sans peser, dis où tu en es :</p>
+  <div class="niveaux">${Object.entries(NIVEAUX).map(([k, n]) => `<button type="button" class="btn ${s.niveau === k ? 'actif' : ''}"
+    data-action="niveau" data-id="${s.id}" data-n="${k}">${n.icone} ${n.nom}</button>`).join('')}</div>`;
+function ajouterCourses(nom) {
+  if (E.extras.some(x => !x.fait && norm(x.nom) === norm(nom))) return false;
+  E.extras.push({ id: uid(), nom, fait: false });
+  return true;
 }
 
 /* ---------- Stock ---------- */
@@ -511,7 +533,7 @@ function vueStock() {
   const items = [...E.stock].sort((a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999') || a.nom.localeCompare(b.nom));
   const ligne = s => `<button class="article stock" data-action="editer-stock" data-id="${s.id}" data-cherche="${esc(norm(`${s.nom} ${ING[s.ing]?.nom || ''}`))}">
       <span class="nom">${estCongel(s.lieu) ? '❄️ ' : ''}${esc(s.nom)}${s.ing ? '' : ' <span class="badge">non reconnu</span>'}</span>
-      <span class="qte">${s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}</span>${badgePeremption(s.peremption, s.lieu)}</button>`;
+      <span class="qte">${s.niveau ? texteNiveau(s) : s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u)}${s.pourMenus ? ' <span class="badge">🍽️ menus</span>' : ''}</span>${badgePeremption(s.peremption, s.lieu)}</button>`;
   const tri = `<div class="segments" role="group" aria-label="Trier le stock">${Object.entries(TRIS).map(([k, v]) =>
     `<button type="button" data-action="tri-stock" data-t="${k}" aria-pressed="${k === triStock}">${v}</button>`).join('')}</div>`;
   const lignes = groupesStock(items).map(([g, titre, l]) => titre
@@ -672,6 +694,12 @@ function vueFoyer() {
       <form data-form="lieu" class="ligne"><input name="nom" placeholder="Nouvel endroit : cellier, congélateur de la grange…" autocomplete="off" required>
         <select name="type" class="court-lieu">${Object.entries(TYPES_LIEU).map(([k, t]) => `<option value="${k}">${t.icone} ${t.nom}</option>`).join('')}</select>
         <button class="btn">Ajouter</button></form></section>
+    <section class="carte"><h2>🍽️ Produits du quotidien</h2>
+      <p class="discret">Ce qu'on mange au fil des jours n'est pas suivi dans les réserves : rien à noter quand on en prend.
+        Si un menu en a besoin, il passe dans la liste de courses et, à l'import du ticket, la quantité utile est gardée pour la recette.</p>
+      ${R.quotidien.length ? `<div class="puces">${[...R.quotidien].sort((a, b) => a.nom.localeCompare(b.nom)).map(q => `<span class="puce">${esc(q.nom)}
+        <button type="button" class="icone" aria-label="Suivre à nouveau ${esc(q.nom)}" data-action="oublier-quotidien" data-cle="${esc(q.cle)}">✕</button></span>`).join('')}</div>`
+        : '<p class="discret">Aucun pour l\'instant : coche « Du quotidien » sur une ligne de ticket, ou depuis un produit du stock.</p>'}</section>
     <section class="carte"><h2>Réglages des menus</h2>
       <form data-form="reglages" class="grille">
         <label>Nombre de jours <select name="jours">${[3, 4, 5, 7, 10, 14].map(n => `<option ${n === R.jours ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -757,6 +785,8 @@ function editerStock(id, prerempli) {
       <label>Unité <select name="u">${unites.map(u => `<option ${u === s.u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
       <div class="ligne"><label>Rangé au <select name="lieu">${optionsLieux(s.lieu, '—')}</select></label>
       <label>À consommer avant <input name="peremption" type="date" value="${s.peremption || ''}"></label></div>
+      ${id ? boutonsNiveau(s) : ''}
+      ${id && !s.pourMenus ? `<button type="button" class="lien" data-action="quotidien-stock" data-id="${id}">🍽️ C'est du quotidien : ne plus le suivre dans les réserves</button>` : ''}
       <div class="barre">${id ? '<button type="button" class="btn danger" data-action="suppr-stock" data-id="' + id + '">Supprimer</button>' : ''}
         <button type="button" class="btn" data-action="fermer">Annuler</button><button class="btn principal">Enregistrer</button></div>
     </form>`);
@@ -804,7 +834,7 @@ async function traiterCode(code) {
 }
 /* ---------- Retrait du stock par scan ---------- */
 const parDate = (a, b) => (a.peremption || '9999').localeCompare(b.peremption || '9999');
-const descStock = s => [s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u), nomLieu(s.lieu),
+const descStock = s => [s.niveau ? texteNiveau(s) : s.q == null || s.q === '' ? '' : fmtQ(+s.q, s.u), nomLieu(s.lieu),
   s.peremption ? new Date(s.peremption + 'T12:00').toLocaleDateString('fr-FR') : ''].filter(Boolean).join(' · ');
 const finRetrait = `<div class="barre"><button class="btn" data-action="fermer">Terminé</button>
   <button class="btn principal" data-action="scanner-retrait">📷 Scanner le suivant</button></div>`;
@@ -836,6 +866,8 @@ function proposerRetrait(id, nb = 1, code = '') {
     <form data-form="retrait" data-id="${s.id}" data-code="${esc(code)}" class="grille">
       ${aQuantite ? `<label>Quantité utilisée <span class="ligne"><input name="q" type="number" step="any" min="0" value="${+s.q}">
         <span>${esc(s.u)}</span></span></label><p class="discret">Laisse la quantité entière si tu as tout pris.</p>` : ''}
+      <label class="case"><input type="checkbox" name="racheter"> 🛒 L'ajouter aussi à la liste de courses</label>
+      ${boutonsNiveau(s)}
       <div class="barre"><button type="button" class="btn" data-action="editer-stock" data-id="${s.id}">✏️ Modifier</button>
       <button type="button" class="btn" data-action="fermer">Annuler</button>
       <button class="btn principal">Retirer du stock</button></div></form>`);
@@ -932,9 +964,13 @@ function afficherTicket() {
   const photos = modeLecture === 'photos';
   const produits = ticketLu.produits;
   const nbAlim = produits.filter(p => p.alimentaire !== false).length;
+  const manques = Object.fromEntries(listeCourses().achats.filter(a => a.q).map(a => [a.id, a.q]));
   const lignes = produits.map((p, i) => {
     const ing = ING[p.ingredient] ? p.ingredient : detecter(p.nom);
     const u = unites.includes(p.unite) ? p.unite : (ing ? ING[ing].unite : 'pièce');
+    const quot = !photos && p.alimentaire !== false && estQuotidien(cleQuotidien(ing, p.nom || p.libelle));
+    const quotHtml = photos ? '' : `<label class="case quot"><input type="checkbox" name="quot-${i}" ${quot ? 'checked' : ''}>
+        🍽️ Du quotidien, pas suivi${ing && manques[ing] ? ` <span class="discret">(${fmtQ(manques[ing], ING[ing].unite)} gardés pour les menus)</span>` : ''}</label>`;
     return `<fieldset class="produit ${p.alimentaire === false ? 'non-alim' : ''}">
       <label class="case"><input type="checkbox" name="garder" value="${i}" ${p.alimentaire === false ? '' : 'checked'}>
         <input name="nom-${i}" value="${esc(p.nom || p.libelle)}" aria-label="Nom du produit"></label>
@@ -943,13 +979,15 @@ function afficherTicket() {
         <input name="q-${i}" type="number" step="any" min="0" value="${p.quantite ?? ''}" placeholder="?" aria-label="Quantité" class="court">
         <select name="u-${i}" aria-label="Unité" class="court">${unites.map(x => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
       <label class="date-produit">À consommer avant <input name="e-${i}" type="date" value="${p.date || ''}" data-imprimee="${p.date || ''}"></label>
+      ${quotHtml}
     </fieldset>`;
   }).join('');
   const titre = photos ? '📸 Produits photographiés'
     : `🧾 ${esc(ticketLu.magasin || 'Ticket')}${ticketLu.date ? ' · ' + esc(new Date(ticketLu.date).toLocaleDateString('fr-FR')) : ''}`;
   ouvrir(`<h2>${titre}</h2>
     <p class="discret">${produits.length} produit${produits.length > 1 ? 's' : ''} lu${produits.length > 1 ? 's' : ''}, ${nbAlim} pour la cuisine. Vérifie, décoche ce qui ne va pas dans les réserves, puis valide.</p>
-    <form data-form="ticket" class="grille">
+    ${photos ? '' : `<p class="discret">🍽️ « Du quotidien » : ce qu'on mange au fil des jours (jambon, yaourts, goûters…) ne va pas dans les réserves, l'appli s'en souviendra. Si un menu en a besoin, la quantité utile est gardée.</p>`}
+    <form data-form="ticket" class="grille" ${photos ? '' : 'data-quot="1"'}>
       <label>Tout est rangé au <select name="lieu" data-base="${esc(ticketLu.date || '')}">${optionsLieux('', photos ? 'Choisir…' : 'Selon le produit')}</select></label>
       <p class="discret" id="note-congel" hidden>❄️ Une fois congelé, la date de l'étiquette ne compte plus : l'appli estime ${MOIS_CONGEL} mois après la date lue (ou à partir d'aujourd'hui). Modifie-la si tu connais la vraie date de congélation.</p>
       ${lignes}
@@ -1084,6 +1122,24 @@ const actions = {
     concernes.forEach(s => { s.lieu = undefined; });
     E.lieux = E.lieux.filter(x => x !== l); sauver(); rendre();
   },
+  niveau: el => {
+    const s = E.stock.find(x => x.id === el.dataset.id), n = NIVEAUX[el.dataset.n];
+    if (!s || !n) return;
+    if (s.q != null && s.q !== '') { s.qInit ??= +s.q; s.q = Math.round(s.qInit * n.part * 100) / 100; }
+    s.niveau = el.dataset.n;
+    const rachete = el.dataset.n === 'presque' && ajouterCourses(s.nom);
+    sauver(); fermer(); rendre();
+    toast(`${s.nom} : ${minus(n.nom)}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
+  },
+  'quotidien-stock': el => {
+    const s = E.stock.find(x => x.id === el.dataset.id);
+    if (!s) return;
+    retenirQuotidien(cleQuotidien(s.ing, s.nom), s.ing ? ING[s.ing].nom : s.nom);
+    E.stock = E.stock.filter(x => !(x.ing ? x.ing === s.ing : norm(x.nom) === norm(s.nom)) || x.pourMenus);
+    sauver(); fermer(); rendre();
+    toast(`${s.nom} n'est plus suivi : les prochains tickets le mettront de côté.`);
+  },
+  'oublier-quotidien': el => { oublierQuotidien(el.dataset.cle); sauver(); rendre(); },
   'suppr-stock': el => { E.stock = E.stock.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
   'editer-personne': el => editerPersonne(el.dataset.id),
   'suppr-personne': el => { E.personnes = E.personnes.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
@@ -1241,6 +1297,7 @@ document.addEventListener('submit', e => {
     const data = { nom: f.get('nom').trim(), ing: f.get('ing') || null, q: f.get('q') === '' ? null : +f.get('q'), u: f.get('u'), peremption: f.get('peremption'), lieu: f.get('lieu') || undefined, code: f.get('code') || undefined };
     const id = form.dataset.id;
     const existant = id && E.stock.find(x => x.id === id);   // peut avoir été supprimé entre-temps sur un autre téléphone
+    if (existant && data.q !== (existant.q ?? null)) { data.niveau = undefined; data.qInit = undefined; }   // quantité saisie : elle remplace le niveau
     if (existant) Object.assign(existant, data); else E.stock.push({ id: id || uid(), ...data });
     sauver(); fermer(); rendre();
   } else if (type === 'personne') {
@@ -1252,13 +1309,30 @@ document.addEventListener('submit', e => {
     sauver(); fermer(); rendre();
   } else if (type === 'ticket') {
     const garder = f.getAll('garder');
+    // Ce qui manque pour les menus : pour un produit du quotidien, on garde seulement cette part.
+    const manques = Object.fromEntries(listeCourses().achats.filter(a => a.q).map(a => [a.id, a.q]));
+    let nStock = 0, nQuot = 0, nMenus = 0;
     for (const i of garder) {
-      const q = f.get(`q-${i}`);
-      E.stock.push({ id: uid(), nom: f.get(`nom-${i}`).trim() || 'Produit', ing: f.get(`ing-${i}`) || null,
-        q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: f.get(`e-${i}`) || '', lieu: f.get('lieu') || undefined });
+      const q = f.get(`q-${i}`), nom = f.get(`nom-${i}`).trim() || 'Produit', ing = f.get(`ing-${i}`) || null;
+      const item = { id: uid(), nom, ing, q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: f.get(`e-${i}`) || '', lieu: f.get('lieu') || undefined };
+      const cle = cleQuotidien(ing, nom);
+      if (f.get(`quot-${i}`)) {
+        retenirQuotidien(cle, ing ? ING[ing].nom : nom); nQuot++;
+        if (ing && manques[ing] > 0) {
+          const achete = item.q == null ? null : versUnite(item, ING[ing]);
+          const garde = achete == null ? manques[ing] : Math.min(manques[ing], achete);
+          manques[ing] -= garde;
+          if (garde > 0) { E.stock.push({ ...item, q: garde, u: ING[ing].unite, pourMenus: true }); nMenus++; }
+        }
+        continue;
+      }
+      if (form.dataset.quot) oublierQuotidien(cle);
+      E.stock.push(item); nStock++;
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
-    toast(`${garder.length} produit${garder.length > 1 ? 's' : ''} ajouté${garder.length > 1 ? 's' : ''} au stock`);
+    toast([`${nStock} produit${nStock > 1 ? 's' : ''} ajouté${nStock > 1 ? 's' : ''} au stock`,
+      nQuot ? `${nQuot} du quotidien non suivi${nQuot > 1 ? 's' : ''}` : '',
+      nMenus ? `${nMenus} gardé${nMenus > 1 ? 's' : ''} pour les menus` : ''].filter(Boolean).join(' · '));
   } else if (type === 'recette') {
     const portions = Math.max(1, +f.get('portions') || 1);
     const ing = [], autres = [];
@@ -1297,8 +1371,9 @@ document.addEventListener('submit', e => {
     // On retient le code pour reconnaître directement ce produit la prochaine fois.
     if (reste > 0) { s.q = reste; if (form.dataset.code && !s.code) s.code = form.dataset.code; }
     else E.stock = E.stock.filter(x => x !== s);
+    const rachete = f.get('racheter') && ajouterCourses(s.nom);
     sauver(); rendre();
-    ouvrir(`<h2>✓ ${esc(s.nom)}</h2><p>${reste > 0 ? `Il en reste ${fmtQ(reste, s.u)}.` : 'Retiré du stock.'}</p>${finRetrait}`);
+    ouvrir(`<h2>✓ ${esc(s.nom)}</h2><p>${reste > 0 ? `Il en reste ${fmtQ(reste, s.u)}.` : 'Retiré du stock.'}${rachete ? ' Ajouté à la liste de courses 🛒' : ''}</p>${finRetrait}`);
   } else if (type === 'rejoindre') {
     const code = f.get('code').trim();
     if (code) confirmerRejoindre(code);
