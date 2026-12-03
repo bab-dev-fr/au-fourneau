@@ -246,8 +246,17 @@ function interditPour(ing, p) {
   return false;
 }
 const interdit = id => E.personnes.filter(p => interditPour(ING[id], p));
+// Le placard compte aussi : beurre, farine ou moutarde d'une recette doivent respecter les allergies.
 const compatible = r => r.ing.every(x => interdit(x.i).length === 0)
+  && (r.placard || []).every(p => !ING[p] || interdit(p).length === 0)
   && (r.autres || []).every(a => { const id = detecter(a.nom); return !id || interdit(id).length === 0; });
+// Produits transformés d'une recette, à vérifier sur l'étiquette quand quelqu'un a une allergie.
+function aVerifier(r) {
+  const allergiques = E.personnes.filter(p => p.allergies?.length);
+  if (!allergiques.length) return null;
+  const ids = [...new Set([...(r.ing || []).map(x => x.i), ...(r.placard || [])].filter(i => ING[i]?.transforme))];
+  return ids.length ? { ids, qui: allergiques.map(p => p.nom) } : null;
+}
 
 const MOTS_CATEGORIE = { viande: 'viande', poisson: 'poisson', fromage: 'fromage', legume: 'legume', feculent: 'feculent', 'fruit de mer': 'poisson', laitage: 'laitier', legumineuse: 'legumineuse' };
 function goutVise(gout, ids) {
@@ -769,6 +778,8 @@ modale.addEventListener('close', () => { if (arretScanner) { arretScanner(); arr
 modale.addEventListener('click', e => { if (e.target === modale) fermer(); });
 
 function htmlRecette({ nom, temps, lignes, etapes, placard = [], alertes = [] }, bouton) {
+  const v = aVerifier({ ing: lignes.filter(l => l.i), placard });
+  const verif = v ? `<p class="alerte">🔎 À vérifier sur l'étiquette (allergies de ${esc(v.qui.join(', '))}) : ${esc(v.ids.map(i => minus(ING[i].nom)).join(', '))}. La composition change selon la marque.</p>` : '';
   const d = dispo();
   const ings = lignes.map(l => {
     const ing = ING[l.i] || { nom: l.nom, unite: '' };
@@ -776,7 +787,7 @@ function htmlRecette({ nom, temps, lignes, etapes, placard = [], alertes = [] },
     return `<li>${ok} ${esc(ing.nom)} <b>${l.texte ? esc(l.texte) : fmtQ(l.q || null, ing.unite)}</b></li>`;
   }).join('');
   return `<h2>${esc(nom)}</h2><p class="meta">⏱ ${esc(temps)} min · ${nbCouverts()} personne${nbCouverts() > 1 ? 's' : ''}</p>
-    ${alertes.map(a => `<p class="alerte">⚠ ${esc(a)}</p>`).join('')}
+    ${alertes.map(a => `<p class="alerte">⚠ ${esc(a)}</p>`).join('')}${verif}
     <h3>Ingrédients</h3><ul class="ingredients">${ings}</ul>
     ${placard.length ? `<p class="discret">Placard : ${placard.map(p => esc(minus(ING[p]?.nom || p))).join(', ')}</p>` : ''}
     <h3>Étapes</h3><ol>${etapes.map(e => `<li>${esc(e)}</li>`).join('')}</ol>

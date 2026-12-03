@@ -21,7 +21,9 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 
 ## Fonctionnement
 
-- **Foyer** : personnes, régime, allergies (strictement respectés), goûts (orientent les choix).
+- **Foyer** : personnes, régime, allergies (strictement respectés, ingrédients du placard compris), goûts (orientent les choix).
+  Les 14 allergènes majeurs sont proposés. Quand quelqu'un a une allergie, la recette signale les produits transformés
+  (pain, jambon, bouillon, sauces…) à vérifier sur l'étiquette, leur composition changeant selon la marque.
 - **Menus** : recettes de 30 min max par défaut, sans répétition, en favorisant ce qui est en stock
   et ce qui périme bientôt. 🔀 pour changer un plat, « C'est cuisiné » déduit du stock.
   Les menus finissent ce qui est entamé : un produit frais ouvert par un repas (crème, lardons, fromage…)

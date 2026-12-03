@@ -11,7 +11,11 @@ const RAYONS = {
 const ALLERGENES = {
   gluten: 'Gluten', lactose: 'Lactose', oeuf: 'Œuf', poisson: 'Poisson', crustaces: 'Crustacés',
   arachide: 'Arachide', fruits_a_coque: 'Fruits à coque', soja: 'Soja', sesame: 'Sésame',
+  celeri: 'Céleri', moutarde: 'Moutarde', sulfites: 'Sulfites', lupin: 'Lupin', mollusques: 'Mollusques',
 };
+// Produits transformés : leur composition change selon la marque, l'étiquette fait foi.
+const TRANSFORMES = ['pain', 'tortillas', 'gnocchis', 'nouilles', 'pate_feuilletee', 'lardons', 'jambon', 'chorizo', 'saucisses',
+  'tomates_concassees', 'lait_coco', 'pesto', 'sauce_soja', 'curry', 'olives', 'bouillon', 'vinaigre', 'moutarde', 'epices'];
 
 const REGIMES = {
   tout: 'Mange de tout', sans_porc: 'Sans porc', pescetarien: 'Pescétarien',
@@ -94,12 +98,12 @@ const INGREDIENTS = [
   ['poivre', 'Poivre', 'basique', 'g', ['poivre']],
   ['huile', 'Huile', 'basique', 'ml', ['huile', 'huile d olive', 'huile de tournesol']],
   ['vinaigre', 'Vinaigre', 'basique', 'ml', ['vinaigre', 'balsamique']],
-  ['moutarde', 'Moutarde', 'basique', 'g', ['moutarde']],
+  ['moutarde', 'Moutarde', 'basique', 'g', ['moutarde'], ['moutarde']],
   ['sucre', 'Sucre', 'basique', 'g', ['sucre']],
   ['farine', 'Farine', 'basique', 'g', ['farine'], ['gluten']],
   ['epices', 'Épices', 'basique', 'g', ['epice', 'paprika', 'cumin', 'herbe de provence', 'piment']],
 ].map(([id, nom, cat, unite, mots = [], allergenes = [], opt = {}]) => ({
-  id, nom, cat, unite, mots, allergenes, porc: !!opt.porc, rayon: opt.rayon || RAYONS[cat],
+  id, nom, cat, unite, mots, allergenes, porc: !!opt.porc, rayon: opt.rayon || RAYONS[cat], transforme: TRANSFORMES.includes(id),
 }));
 
 // Recettes : [id, nom, minutes, ingrédients [[id, q]], ingrédients de placard, étapes]
