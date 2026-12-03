@@ -24,6 +24,8 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 - **Foyer** : personnes, régime, allergies (strictement respectés), goûts (orientent les choix).
 - **Menus** : recettes de 30 min max par défaut, sans répétition, en favorisant ce qui est en stock
   et ce qui périme bientôt. 🔀 pour changer un plat, « C'est cuisiné » déduit du stock.
+  Les menus finissent ce qui est entamé : un produit frais ouvert par un repas (crème, lardons, fromage…)
+  ou déjà entamé dans les réserves revient dans un plat des 3 jours suivants (♻️ finit la crème).
 - **Courses** : ingrédients des menus moins le stock, par rayon. Les articles cochés
   peuvent être rangés dans le stock d'un geste.
 - **Stock** : scan (Open Food Facts), ajout rapide (« 6 œufs, 500 g pâtes »), dates de péremption,

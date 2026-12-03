@@ -281,8 +281,31 @@ function appreciation(id) {
 function principale(r) {
   return r.ing.map(x => ING[x.i]?.cat).find(c => ['viande', 'poisson', 'legumineuse', 'oeuf'].includes(c)) || 'autre';
 }
-function scoreMenu(r, d) {
+// Finir ce qui est entamé : un produit frais ouvert (en stock, ou par un autre repas des menus) passe avant.
+const FRAIS = ['laitier', 'fromage', 'viande', 'poisson', 'legume', 'fruit'];
+const SE_GARDE = ['oignons', 'ail', 'carottes', 'mais', 'petits_pois', 'citron', 'pommes'];   // se gardent des semaines
+const frais = id => FRAIS.includes(ING[id]?.cat) && !SE_GARDE.includes(id);
+const JOURS_RESTE = 3;
+function entamesStock() {
+  return new Set(E.stock.filter(s => s.ing && frais(s.ing) && (s.niveau || (s.qInit != null && +s.q < s.qInit))).map(s => s.ing));
+}
+// Produits frais ouverts par les autres repas des menus, à 3 jours près (avant : seulement les repas d'avant).
+function ouvertsAutour(ji, m, avant = false) {
+  const o = entamesStock(), ici = ji * 2 + (m === 'soir' ? 1 : 0);
+  (E.menu?.jours || []).forEach((j, k) => {
+    if (Math.abs(k - ji) > JOURS_RESTE) return;
+    for (const [mm, id] of Object.entries(j.repas)) {
+      const pos = k * 2 + (mm === 'soir' ? 1 : 0);
+      if (pos === ici || (avant && pos > ici)) continue;
+      recette(id)?.ing.forEach(x => frais(x.i) && o.add(x.i));
+    }
+  });
+  return o;
+}
+const finit = (r, ouverts) => ouverts ? [...new Set(r.ing.map(x => x.i).filter(i => frais(i) && ouverts.has(i)))] : [];
+function scoreMenu(r, d, ouverts = null) {
   let s = avisRecette(r).score + (35 - r.temps) / 5 + (r.perso ? 2 : 0);   // nos recettes passent un peu avant
+  s += Math.min(finit(r, ouverts).length, 2) * 3;
   for (const x of r.ing) {
     const k = d[x.i];
     if (k && (k.q > 0 || k.inconnu)) { s += 1; if (k.urgence <= 3) s += 2; }
@@ -293,30 +316,36 @@ function scoreMenu(r, d) {
 function candidats(tous = false) {
   return toutesRecettes().filter(r => compatible(r) && (r.temps <= E.reglages.tempsMax || (tous && r.perso)));
 }
-function choisir(cands, d, pris, prec) {
+function choisir(cands, d, pris, prec, ouverts = null) {
   let pool = cands.filter(r => !pris.has(r.id));
   if (!pool.length) pool = cands;
-  return pool.map(r => ({ r, s: scoreMenu(r, d) + Math.random() * 4 - (prec && principale(r) === principale(prec) ? 2 : 0) }))
+  return pool.map(r => ({ r, s: scoreMenu(r, d, ouverts) + Math.random() * 4 - (prec && principale(r) === principale(prec) ? 2 : 0) }))
     .sort((a, b) => b.s - a.s)[0].r;
 }
 function genererMenu() {
   const cands = candidats();
   if (!cands.length) return toast('Aucune recette ne respecte toutes les contraintes du foyer. Essaie d\'augmenter le temps maximum.');
-  const d = dispo(), pris = new Set(), jours = [];
-  let prec = null;
+  const d = dispo(), pris = new Set(), jours = [], entames = entamesStock();
+  let prec = null, ouvertures = [], finis = 0;
   for (let j = 0; j < E.reglages.jours; j++) {
     const date = new Date(); date.setDate(date.getDate() + j);
     const repas = {};
     for (const m of ['midi', 'soir']) {
       if (!E.reglages.repas.includes(m)) continue;
-      const r = choisir(cands, d, pris, prec);
+      const ouverts = new Set([...entames, ...ouvertures.filter(o => j - o.j <= JOURS_RESTE).map(o => o.i)]);
+      const r = choisir(cands, d, pris, prec, ouverts);
       repas[m] = r.id; pris.add(r.id); prec = r;
+      // Un reste repris est considéré comme fini ; un produit frais neuf ouvre un reste pour les jours suivants.
+      for (const i of new Set(r.ing.map(x => x.i).filter(frais))) {
+        if (ouverts.has(i)) { finis++; entames.delete(i); ouvertures = ouvertures.filter(o => o.i !== i); }
+        else ouvertures.push({ i, j });
+      }
     }
     jours.push({ date: iso(date), repas, cuisine: {} });
   }
   E.menu = { jours }; E.coches = {};
   sauver(); rendre();
-  toast('Menus prêts ! La liste de courses est à jour.');
+  toast(`Menus prêts !${finis ? ` ${finis} reste${finis > 1 ? 's' : ''} fini${finis > 1 ? 's' : ''} dans la semaine ♻️.` : ''} La liste de courses est à jour.`);
 }
 function besoins() {
   const b = {}, n = nbCouverts(), auj = aujourdhui();
@@ -476,12 +505,12 @@ function vueMenus() {
     const repas = Object.entries(j.repas).map(([moment, id]) => {
       const r = recette(id);
       if (!r) return `<div class="repas"><span class="moment">${moment}</span><button class="lien" data-action="changer" data-j="${ji}" data-m="${moment}">Choisir un plat</button></div>`;
-      const a = avisRecette(r), fait = j.cuisine?.[moment];
+      const a = avisRecette(r), fait = j.cuisine?.[moment], f = fait ? [] : finit(r, ouvertsAutour(ji, moment, true));
       return `<div class="repas ${fait ? 'fait' : ''}">
         <span class="moment">${moment}</span>
         <button class="plat" data-action="voir" data-id="${r.id}" data-j="${ji}" data-m="${moment}">
           <span class="nom">${esc(r.nom)}</span>
-          <span class="meta">⏱ ${r.temps} min${a.alertes.length ? ' · <span class="alerte">⚠ ' + a.alertes.length + '</span>' : ''}${a.fans.length ? ' · ❤ ' + esc(a.fans.join(', ')) : ''}</span>
+          <span class="meta">⏱ ${r.temps} min${a.alertes.length ? ' · <span class="alerte">⚠ ' + a.alertes.length + '</span>' : ''}${a.fans.length ? ' · ❤ ' + esc(a.fans.join(', ')) : ''}${f.length ? ' · ♻️ finit ' + esc(f.map(i => minus(ING[i].nom)).join(', ')) : ''}</span>
         </button>
         <button class="icone" title="Changer" aria-label="Changer de plat" data-action="changer" data-j="${ji}" data-m="${moment}">🔀</button>
       </div>`;
@@ -769,13 +798,13 @@ function voirRecette(id, ji, m) {
   ouvrir(htmlRecette({ ...r, lignes: lignesRecette(r, n), alertes: avisRecette(r).alertes }, bouton));
 }
 function choisirPlat(ji, m) {
-  const d = dispo();
-  const liste = candidats(true).map(r => ({ r, s: scoreMenu(r, d) })).sort((a, b) => b.s - a.s);
+  const d = dispo(), ouverts = ouvertsAutour(ji, m);
+  const liste = candidats(true).map(r => ({ r, s: scoreMenu(r, d, ouverts) })).sort((a, b) => b.s - a.s);
   ouvrir(`<h2>Choisir un plat</h2><input class="recherche" placeholder="Rechercher…" data-filtre>
     <div class="liste">${liste.map(({ r }) => {
-      const a = avisRecette(r);
+      const a = avisRecette(r), f = finit(r, ouverts);
       return `<button class="article" data-action="poser" data-id="${r.id}" data-j="${ji}" data-m="${m}" data-nom="${esc(norm(r.nom))}">
-        <span class="nom">${esc(r.nom)}</span><span class="meta">⏱ ${r.temps} min${a.alertes.length ? ' · ⚠' : ''}${a.fans.length ? ' · ❤' : ''}</span></button>`;
+        <span class="nom">${esc(r.nom)}</span><span class="meta">⏱ ${r.temps} min${a.alertes.length ? ' · ⚠' : ''}${a.fans.length ? ' · ❤' : ''}${f.length ? ' · ♻️ finit ' + esc(f.map(i => minus(ING[i].nom)).join(', ')) : ''}</span></button>`;
     }).join('')}</div>
     <div class="barre"><button class="btn" data-action="hasard" data-j="${ji}" data-m="${m}">🎲 Au hasard</button><button class="btn" data-action="fermer">Annuler</button></div>`);
 }
@@ -1063,7 +1092,7 @@ const actions = {
   hasard: el => {
     const j = E.menu.jours[+el.dataset.j], actuel = j.repas[el.dataset.m];
     const pris = new Set(E.menu.jours.flatMap(x => Object.values(x.repas)));
-    const r = choisir(candidats().filter(x => x.id !== actuel), dispo(), pris, null);
+    const r = choisir(candidats().filter(x => x.id !== actuel), dispo(), pris, null, ouvertsAutour(+el.dataset.j, el.dataset.m));
     j.repas[el.dataset.m] = r.id; sauver(); fermer(); rendre();
   },
   cuisine: el => {
