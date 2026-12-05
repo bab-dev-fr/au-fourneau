@@ -151,18 +151,21 @@ async function lireEnFlux({ cle, fichiers, consigne, surProduit, surEntete }) {
   return ticket;
 }
 
-export async function recettesIA({ cle, reste, interdits, gouts, couverts, tempsMax }) {
+export async function recettesIA({ cle, reste, interdits, gouts, couverts, tempsMax, libre = false, ceSoir = [] }) {
   const client = await creerClient(cle);
 
-  const consigne = `Propose 3 recettes pour ${couverts} personne(s), prêtes en ${tempsMax} minutes maximum (le plus rapide possible).
-Utilise en priorité les ingrédients qui périment bientôt (champ "jours" petit), et principalement ceux de cette liste.
+  const base = libre
+    ? `Les réserves ne sont pas connues : propose des recettes avec des ingrédients courants de supermarché, peu nombreux.`
+    : `Utilise en priorité les ingrédients qui périment bientôt (champ "jours" petit), et principalement ceux de cette liste.
 Tu peux ajouter seulement des produits de placard : sel, poivre, huile, vinaigre, moutarde, sucre, farine, épices.
 
-Ingrédients disponibles (hors repas déjà prévus) :
-${JSON.stringify(reste)}
+Ingrédients disponibles :
+${JSON.stringify(reste)}`;
+  const consigne = `Propose 3 recettes pour ${couverts} personne(s), prêtes en ${tempsMax} minutes maximum (le plus rapide possible).
+${base}
 
 Ingrédients interdits pour ce foyer : ${interdits.length ? interdits.join(', ') : 'aucun'}
-Personnes : ${JSON.stringify(gouts)}
+${ceSoir.length ? `Pour ce repas, exclure aussi : ${ceSoir.join(', ')}.\n` : ''}Personnes : ${JSON.stringify(gouts)}
 
 Format de réponse :
 {"recettes":[{"nom":"...","temps":15,"pourquoi":"une phrase courte",

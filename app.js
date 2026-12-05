@@ -413,10 +413,63 @@ function qDefaut(id) {
   if (i.unite === 'tranche') return 2;
   return i.cat === 'legume' ? 0.5 : 1;
 }
+/* Idées : filtres « ce soir » et source, propres à cet appareil, remis à zéro chaque jour. */
+const FILTRES_SOIR = {
+  viande: { nom: 'Sans viande', exclut: i => i.cat === 'viande' },
+  poisson: { nom: 'Sans poisson', exclut: i => i.cat === 'poisson' },
+  porc: { nom: 'Sans porc', exclut: i => i.porc },
+  laitier: { nom: 'Sans laitage', exclut: i => i.cat === 'laitier' || i.cat === 'fromage' },
+};
+const SOURCES = { reserves: '🏠 Mes réserves', courses: '🛒 Mes courses', libre: '✨ Sans le stock' };
+const CLE_IDEES = 'au-fourneau-idees';
+function lireIdees() {
+  try {
+    const x = JSON.parse(localStorage.getItem(CLE_IDEES));
+    if (x?.jour === aujourdhui()) return { filtres: x.filtres || [], sans: x.sans || [], source: SOURCES[x.source] ? x.source : 'reserves', jour: x.jour };
+  } catch { /* rien */ }
+  return { filtres: [], sans: [], source: 'reserves', jour: aujourdhui() };
+}
+let choixIdees = lireIdees();
+function garderIdees() { choixIdees.jour = aujourdhui(); localStorage.setItem(CLE_IDEES, JSON.stringify(choixIdees)); }
+const exclusSoir = id => {
+  const i = ING[id];
+  if (!i) return false;
+  return choixIdees.filtres.some(f => FILTRES_SOIR[f]?.exclut(i)) || choixIdees.sans.some(m => goutVise(m, [id]) === true);
+};
+// Une recette passe si aucun de ses ingrédients n'est écarté ce soir (et que son nom ne contient pas un mot écarté).
+const okSoir = r => !r.ing.some(x => exclusSoir(x.i))
+  && !(r.autres || []).some(a => { const id = detecter(a.nom); return id && exclusSoir(id); })
+  && !choixIdees.sans.some(m => goutVise(m, r.ing.map(x => x.i)) === null && norm(r.nom).includes(norm(m)));
+const texteSoir = () => [...choixIdees.filtres.map(f => FILTRES_SOIR[f].nom.toLowerCase()), ...choixIdees.sans.map(m => 'sans ' + m)];
+// Ce qui sert de base aux idées selon la source choisie.
+function baseIdees() {
+  const reste = resteDispo();
+  if (choixIdees.source !== 'courses') return reste;
+  const { achats } = listeCourses();
+  for (const a of achats) if (!reste[a.id]) reste[a.id] = { q: a.q, urgence: Infinity, courses: true };
+  for (const x of E.extras) {
+    const id = detecter(x.nom);
+    if (id && ING[id].cat !== 'basique' && !reste[id]) reste[id] = { q: null, urgence: Infinity, courses: true };
+  }
+  return reste;
+}
+// Sans le stock : des recettes rapides selon les goûts, avec ce qu'il faut acheter.
+function ideesLibres() {
+  const n = nbCouverts(), d = dispo(), out = [];
+  for (const r of candidats(true)) {
+    if (!okSoir(r)) continue;
+    const utilise = r.ing.filter(x => d[x.i]).map(x => x.i);
+    const manque = r.ing.filter(x => !d[x.i] && ING[x.i]?.cat !== 'basique').map(x => x.i);
+    const score = avisRecette(r).score + (35 - r.temps) / 5 + utilise.length + (r.perso ? 2 : 0) + Math.random() * (alea + 2);
+    out.push({ type: 'recette', id: r.id, nom: r.nom, temps: r.temps, utilise, manque, score,
+      lignes: lignesRecette(r, n), etapes: r.etapes, placard: r.placard });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 8);
+}
 function ideesRecettes(reste) {
   const n = nbCouverts(), out = [], auMenu = new Set(Object.values(E.menu?.jours || []).flatMap(j => Object.values(j.repas)));
   for (const r of toutesRecettes()) {
-    if (!compatible(r) || auMenu.has(r.id)) continue;
+    if (!compatible(r) || !okSoir(r) || auMenu.has(r.id)) continue;
     const utilise = [], manque = [];
     for (const x of r.ing) {
       const k = reste[x.i];
@@ -434,7 +487,7 @@ function ideesRecettes(reste) {
 }
 function ideesModeles(reste) {
   const n = nbCouverts(), out = [];
-  const ok = id => reste[id] && interdit(id).length === 0 && appreciation(id) >= 0;
+  const ok = id => reste[id] && interdit(id).length === 0 && !exclusSoir(id) && appreciation(id) >= 0;
   const prio = id => pointsUrgence(reste[id].urgence) + appreciation(id) + Math.random() * (alea + 0.5);
   const tri = ids => ids.map(id => [id, prio(id)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   for (const m of MODELES) {
@@ -466,7 +519,7 @@ function ideesModeles(reste) {
 
 /* ---------- Rendu ---------- */
 const vue = document.getElementById('vue');
-const TITRES = { menus: 'Menus de la semaine', courses: 'Liste de courses', stock: 'Mes réserves', idees: 'Idées avec les restes', recettes: 'Mes recettes', foyer: 'Le foyer' };
+const TITRES = { menus: 'Menus de la semaine', courses: 'Liste de courses', stock: 'Mes réserves', idees: 'Idées repas', recettes: 'Mes recettes', foyer: 'Le foyer' };
 
 // Ne pas effacer ce que quelqu'un est en train de taper quand une mise à jour arrive.
 let rendreEnAttente = false;
@@ -608,20 +661,36 @@ function vueStock() {
 }
 
 function carteIdee(idee, i, reste) {
-  const util = idee.utilise.map(id => `<span class="puce ${reste[id]?.urgence <= 3 ? 'urgente' : ''}">${esc(minus(ING[id].nom))}${reste[id]?.urgence <= 3 ? ' ⏰' : ''}</span>`).join('');
+  const util = idee.utilise.map(id => `<span class="puce ${reste[id]?.urgence <= 3 ? 'urgente' : ''}">${reste[id]?.courses ? '🛒 ' : ''}${esc(minus(ING[id].nom))}${reste[id]?.urgence <= 3 ? ' ⏰' : ''}</span>`).join('');
   return `<article class="carte idee">
     <h3>${esc(idee.nom)}</h3><p class="meta">⏱ ${idee.temps} min · ${nbCouverts()} pers.</p>
     <div class="puces">${util}</div>
-    ${idee.manque.length ? `<p class="discret">Il manque : ${idee.manque.map(id => esc(minus(ING[id].nom))).join(', ')}</p>` : ''}
+    ${idee.manque.length ? `<p class="discret">${choixIdees.source === 'libre' ? 'À acheter' : 'Il manque'} : ${idee.manque.map(id => esc(minus(ING[id].nom))).join(', ')}</p>` : ''}
     <div class="barre"><button class="btn" data-action="voir-idee" data-i="${i}">Voir la recette</button>
     <button class="btn principal" data-action="cuisiner-idee" data-i="${i}">Je le cuisine</button></div></article>`;
 }
 let ideesCourantes = [];
+function enteteIdees() {
+  const source = `<div class="segments" role="group" aria-label="Idées à partir de">${Object.entries(SOURCES).map(([k, v]) =>
+    `<button type="button" data-action="source-idees" data-s="${k}" aria-pressed="${k === choixIdees.source}">${v}</button>`).join('')}</div>`;
+  const puces = [
+    ...Object.entries(FILTRES_SOIR).map(([k, f]) => `<button type="button" class="filtre" data-action="filtre-soir" data-f="${k}" aria-pressed="${choixIdees.filtres.includes(k)}">${f.nom}</button>`),
+    ...choixIdees.sans.map((m, i) => `<button type="button" class="filtre" data-action="oublier-sans" data-i="${i}" aria-pressed="true" aria-label="Ne plus exclure ${esc(m)}">Sans ${esc(m)} ✕</button>`),
+  ].join('');
+  return `${source}<div class="filtres" role="group" aria-label="Ce soir">${puces}</div>
+    <form class="ligne" data-form="sans-soir"><input name="mot" placeholder="Ce soir, sans… (champignons, fromage)" autocomplete="off"><button class="btn">Exclure</button></form>
+    ${choixIdees.filtres.length || choixIdees.sans.length ? '<p class="discret">Valable aujourd\'hui seulement, sur ce téléphone. Les goûts du foyer ne changent pas.</p>' : ''}`;
+}
 function vueIdees() {
-  const reste = resteDispo();
-  const nb = Object.keys(reste).length;
-  if (!nb) return `<div class="vide"><p>Rien en réserve hors des menus prévus. Ajoute ce que tu as dans l'onglet Stock pour obtenir des idées.</p><button class="btn principal" data-action="onglet" data-o="stock">Aller au stock</button></div>`;
-  ideesCourantes = [...ideesModeles(reste), ...ideesRecettes(reste)].sort((a, b) => b.score - a.score);
+  if (choixIdees.jour !== aujourdhui()) choixIdees = lireIdees();   // les filtres « ce soir » tombent le lendemain
+  const reste = baseIdees();
+  const nb = Object.keys(reste).length, libre = choixIdees.source === 'libre';
+  if (!nb && !libre) {
+    return `${enteteIdees()}<div class="vide"><p>${choixIdees.source === 'courses' ? 'Ni courses ni réserves pour l\'instant.' : 'Rien en réserve hors des menus prévus.'}</p>
+      <button class="btn principal" data-action="source-idees" data-s="libre">✨ Des idées sans tenir compte du stock</button>
+      <button class="btn" data-action="onglet" data-o="stock">Remplir le stock</button></div>`;
+  }
+  ideesCourantes = libre ? ideesLibres() : [...ideesModeles(reste), ...ideesRecettes(reste)].sort((a, b) => b.score - a.score);
   const ia = E.reglages.cleApi
     ? `<button class="btn" data-action="ia">✨ Demander à l'IA</button>`
     : `<button class="btn" data-action="onglet" data-o="foyer" title="Ajoute une clé API dans Foyer">✨ IA (à configurer)</button>`;
@@ -629,10 +698,13 @@ function vueIdees() {
       ${r.pourquoi ? `<p class="discret">${esc(r.pourquoi)}</p>` : ''}
       <div class="barre"><button class="btn" data-action="voir-ia" data-i="${i}">Voir la recette</button>
       <button class="btn principal" data-action="cuisiner-ia" data-i="${i}">Je le cuisine</button></div></article>`).join('') : '';
-  return `<p class="discret">${nb} ingrédient${nb > 1 ? 's' : ''} disponible${nb > 1 ? 's' : ''} hors menus. Ceux qui périment bientôt passent en premier.</p>
+  const intro = libre ? 'Recettes rapides selon les goûts du foyer, avec ce qu\'il faut acheter.'
+    : choixIdees.source === 'courses' ? `${nb} ingrédient${nb > 1 ? 's' : ''} entre tes réserves et ta liste de courses (🛒), même ceux prévus pour les menus.`
+    : `${nb} ingrédient${nb > 1 ? 's' : ''} disponible${nb > 1 ? 's' : ''} hors menus. Ceux qui périment bientôt passent en premier.`;
+  return `${enteteIdees()}<p class="discret">${intro}</p>
     <div class="barre"><button class="btn" data-action="melanger">🎲 Autres idées</button>${ia}</div>
     ${iaCartes}
-    ${ideesCourantes.length ? ideesCourantes.map((x, i) => carteIdee(x, i, reste)).join('') : '<div class="carte info">Pas assez d\'ingrédients compatibles pour une idée. Essaie l\'IA ou ajoute quelques produits.</div>'}`;
+    ${ideesCourantes.length ? ideesCourantes.map((x, i) => carteIdee(x, i, reste)).join('') : `<div class="carte info">${libre ? 'Aucune recette ne passe avec les exclusions de ce soir.' : 'Pas assez d\'ingrédients compatibles pour une idée. Essaie « Sans le stock » ou l\'IA.'}</div>`}`;
 }
 
 /* ---------- Mes recettes ---------- */
@@ -940,15 +1012,15 @@ function analyserQuantite(s) {
 }
 
 async function demanderIA() {
-  const reste = resteDispo();
-  ouvrir('<h2>✨ L\'IA cuisine…</h2><p class="discret">Quelques secondes, elle regarde tes réserves.</p>');
+  const libre = choixIdees.source === 'libre', reste = libre ? {} : baseIdees();
+  ouvrir(`<h2>✨ L'IA cuisine…</h2><p class="discret">Quelques secondes${libre ? '' : ', elle regarde ce que tu as'}.</p>`);
   try {
     ideesIA = await recettesIA({
       cle: E.reglages.cleApi,
       reste: Object.entries(reste).map(([id, k]) => ({ id, nom: ING[id].nom, quantite: k.q == null ? 'quantité inconnue' : fmtQ(k.q, ING[id].unite), jours: Number.isFinite(k.urgence) ? k.urgence : null })),
       interdits: INGREDIENTS.filter(i => interdit(i.id).length).map(i => i.nom),
       gouts: E.personnes.map(p => ({ nom: p.nom, regime: REGIMES[p.regime || 'tout'], allergies: (p.allergies || []).map(a => ALLERGENES[a]), aime: p.aime || [], naimePas: p.naimePas || [] })),
-      couverts: nbCouverts(), tempsMax: E.reglages.tempsMax,
+      couverts: nbCouverts(), tempsMax: E.reglages.tempsMax, libre, ceSoir: texteSoir(),
     });
     fermer(); rendre();
   } catch (e) {
@@ -1205,6 +1277,13 @@ const actions = {
   'editer-personne': el => editerPersonne(el.dataset.id),
   'suppr-personne': el => { E.personnes = E.personnes.filter(x => x.id !== el.dataset.id); sauver(); fermer(); rendre(); },
   melanger: () => { alea = 6; rendre(); },
+  'source-idees': el => { choixIdees.source = el.dataset.s; ideesIA = null; garderIdees(); rendre(); },
+  'filtre-soir': el => {
+    const f = el.dataset.f, l = choixIdees.filtres;
+    choixIdees.filtres = l.includes(f) ? l.filter(x => x !== f) : [...l, f];
+    ideesIA = null; garderIdees(); rendre();
+  },
+  'oublier-sans': el => { choixIdees.sans.splice(+el.dataset.i, 1); ideesIA = null; garderIdees(); rendre(); },
   'voir-idee': el => {
     const x = ideesCourantes[+el.dataset.i];
     ouvrir(htmlRecette(x, `<button class="btn principal" data-action="cuisiner-idee" data-i="${el.dataset.i}">Je le cuisine</button>`));
@@ -1346,7 +1425,11 @@ document.addEventListener('submit', e => {
   if (!type) return;
   e.preventDefault();
   const f = new FormData(form);
-  if (type === 'extra') {
+  if (type === 'sans-soir') {
+    const mot = f.get('mot').trim().replace(/^sans\s+/i, '');
+    if (mot && !choixIdees.sans.some(m => norm(m) === norm(mot))) { choixIdees.sans.push(mot); ideesIA = null; garderIdees(); }
+    rendre();
+  } else if (type === 'extra') {
     const nom = f.get('nom').trim();
     if (nom) { E.extras.push({ id: uid(), nom, fait: false }); sauver(); rendre(); }
   } else if (type === 'rapide') {

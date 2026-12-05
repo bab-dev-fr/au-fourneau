@@ -50,8 +50,11 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
 - **Recettes** : prendre une recette en photo (livre, fiche, carnet, capture) ; l'IA la recopie,
   on vérifie, et elle est gardée pour le foyer (partagée). Nos recettes entrent dans les menus,
   les idées et la liste de courses. Saisie à la main possible.
-- **Idées** : recettes et modèles d'improvisation (omelette, poêlée, salade, velouté, wraps, tartines)
-  avec ce qui n'est pas réservé aux menus. Option IA (Claude) avec une clé API Anthropic.
+- **Idées** : recettes et modèles d'improvisation (omelette, poêlée, salade, velouté, wraps, tartines).
+  Trois sources : « Mes réserves » (ce qui n'est pas réservé aux menus), « Mes courses » (réserves + liste de courses)
+  ou « Sans le stock » (recettes rapides selon les goûts, avec ce qu'il faut acheter).
+  Filtres « ce soir » (sans viande, sans poisson, sans porc, sans laitage, ou « sans… » au choix) : valables
+  le jour même, sur ce téléphone, sans changer les goûts du foyer. Option IA (Claude) avec une clé API Anthropic.
 
 - **Partage familial** (Foyer) : un foyer partagé via Supabase, rejoint par code ou lien d'invitation.
   Stock, personnes, menus et liste sont synchronisés en temps réel, élément par élément ; hors ligne,

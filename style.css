@@ -194,3 +194,6 @@ textarea { width: 100%; font: inherit; }
 .ligne-stock { display: flex; gap: 6px; align-items: stretch; }
 .ligne-stock .corps { flex: 1; min-width: 0; }
 .jauge { flex: 0 0 48px; margin-bottom: 6px; border: 1px solid var(--bord); border-radius: 12px; background: var(--surface); font-size: 1.2rem; cursor: pointer; }
+.filtres { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.filtre { border: 1px solid var(--bord); background: var(--surface); color: var(--texte); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .88rem; cursor: pointer; }
+.filtre[aria-pressed=true] { background: var(--accent); color: var(--accent-texte); border-color: var(--accent); font-weight: 600; }
