@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 19;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 20;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -16,7 +16,7 @@ const defaut = () => ({
   personnes: [], stock: [], menu: null, coches: {}, extras: [], recettes: [],
   lieux: [{ id: 'frigo', nom: 'Frigo', type: 'frais' }, { id: 'congelateur', nom: 'Congélateur', type: 'congel' },
     { id: 'placard', nom: 'Placard', type: 'ambiant' }],
-  reglages: { jours: 7, repas: ['soir'], tempsMax: 30, couverts: 0, cleApi: '', quotidien: [] },
+  reglages: { jours: 7, repas: ['soir'], tempsMax: 30, couverts: 0, cleApi: '', quotidien: [], hors: {} },
 });
 let E = charger();
 let onglet = 'menus';
@@ -360,16 +360,45 @@ function choisir(cands, d, pris, prec, ouverts = null, regs = []) {
   return pool.map(r => ({ r, s: scoreMenu(r, d, ouverts, regs) + Math.random() * 4 - (prec && principale(r) === principale(prec) ? 2 : 0) }))
     .sort((a, b) => b.s - a.s)[0].r;
 }
+/* Repas hors de la maison (ou à part) : reglages.hors = { date: { m: ['soir'], note } }, partagé avec le foyer. */
+const MOMENTS = ['midi', 'soir'];
+const estHors = (date, m) => !!E.reglages.hors?.[date]?.m?.includes(m);
+function jourPlus(date, n) {
+  const d = new Date(date + 'T12:00'); d.setDate(d.getDate() + n);
+  return iso(d);
+}
+const nomJour = (date, weekday = 'long') => new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday, day: 'numeric', month: 'short' });
+// Replace les plats à venir, dans le même ordre, sur les repas pris à la maison. Les plats cuisinés ne bougent pas.
+function replacerPlats() {
+  const jours = E.menu?.jours, auj = aujourdhui();
+  if (!jours?.length || jours.at(-1).date < auj) return;
+  for (const m of MOMENTS) {
+    const file = [];
+    for (const j of jours) {
+      if (j.date < auj || j.cuisine?.[m] || !(m in j.repas)) continue;
+      file.push(j.repas[m]); delete j.repas[m];
+    }
+    for (let k = 0; file.length && k < 400; k++) {
+      if (k === jours.length) jours.push({ date: jourPlus(jours[k - 1].date, 1), repas: {}, cuisine: {} });
+      const j = jours[k];
+      if (j.date >= auj && !(m in j.repas) && !estHors(j.date, m)) j.repas[m] = file.shift();
+    }
+  }
+  while (jours.length > 1 && jours.at(-1).date >= auj && !Object.keys(jours.at(-1).repas).length) jours.pop();
+}
 function genererMenu(options = optionsMenu()) {
   const regs = options.registres, cands = candidats(false, regs);
   if (!cands.length) return toast(`Aucune recette ne respecte ${regs.length ? 'ces choix et ' : ''}toutes les contraintes du foyer. Essaie d'augmenter le temps maximum${regs.length ? ' ou de décocher un style' : ''}.`);
   const d = options.placards ? dispo() : {}, pris = new Set(), jours = [], entames = options.placards ? entamesStock() : new Set();
   let prec = null, ouvertures = [], finis = 0;
-  for (let j = 0; j < E.reglages.jours; j++) {
-    const date = new Date(); date.setDate(date.getDate() + j);
+  // Autant de repas que demandé : les jours d'absence allongent la période au lieu de faire perdre des plats.
+  const restants = Object.fromEntries(E.reglages.repas.map(m => [m, E.reglages.jours]));
+  for (let j = 0; j < 400 && Object.values(restants).some(n => n > 0); j++) {
+    const date = jourPlus(aujourdhui(), j);
     const repas = {};
-    for (const m of ['midi', 'soir']) {
-      if (!E.reglages.repas.includes(m)) continue;
+    for (const m of MOMENTS) {
+      if (!restants[m] || estHors(date, m)) continue;
+      restants[m]--;
       const ouverts = new Set([...entames, ...ouvertures.filter(o => j - o.j <= JOURS_RESTE).map(o => o.i)]);
       if (cands.every(x => pris.has(x.id))) { pris.clear(); if (prec) pris.add(prec.id); }   // tout a servi : on recommence un tour
       const r = choisir(cands, d, pris, prec, ouverts, regs);
@@ -380,7 +409,7 @@ function genererMenu(options = optionsMenu()) {
         else ouvertures.push({ i, j });
       }
     }
-    jours.push({ date: iso(date), repas, cuisine: {} });
+    jours.push({ date, repas, cuisine: {} });
   }
   E.menu = { jours, options }; E.coches = {};
   sauver(); fermer(); rendre();
@@ -588,13 +617,14 @@ function vueMenus() {
   if (!E.menu) {
     return `${intro}<div class="vide"><p>Aucun menu pour l'instant.</p>
       <button class="btn principal" data-action="generer">Composer les menus</button>
+      <button class="btn" data-action="nos-jours">📅 Nos jours à la maison</button>
       <p class="discret">${E.reglages.jours} jours · ${E.reglages.repas.join(' et ')} · ${E.reglages.tempsMax} min max · ${nbCouverts()} couverts</p></div>`;
   }
   const jours = E.menu.jours.map((j, ji) => {
-    const [y, m, d] = j.date.split('-').map(Number);
-    const passe = j.date < aujourdhui();
-    const nom = new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
-    const repas = Object.entries(j.repas).map(([moment, id]) => {
+    const passe = j.date < aujourdhui(), nom = nomJour(j.date);
+    const repas = MOMENTS.filter(m => m in j.repas || estHors(j.date, m)).map(moment => {
+      if (!(moment in j.repas)) return `<div class="repas hors"><span class="moment">${moment}</span><button class="lien" data-action="nos-jours">${E.reglages.hors[j.date].note ? '🎉 ' + esc(E.reglages.hors[j.date].note) : '🧳 Pas à la maison'}</button></div>`;
+      const id = j.repas[moment];
       const r = recette(id);
       if (!r) return `<div class="repas"><span class="moment">${moment}</span><button class="lien" data-action="changer" data-j="${ji}" data-m="${moment}">Choisir un plat</button></div>`;
       const a = avisRecette(r), fait = j.cuisine?.[moment], f = fait ? [] : finit(r, ouvertsAutour(ji, moment, true));
@@ -607,11 +637,13 @@ function vueMenus() {
         <button class="icone" title="Changer" aria-label="Changer de plat" data-action="changer" data-j="${ji}" data-m="${moment}">🔀</button>
       </div>`;
     }).join('');
+    if (!repas) return '';
     return `<section class="jour ${passe ? 'passe' : ''}"><h2>${nom}</h2>${repas}</section>`;
   }).join('');
   const o = optionsMenu();
   return `${intro}<div class="barre"><button class="btn" data-action="generer">🎲 Recomposer</button>
     <button class="btn" data-action="onglet" data-o="courses">🛒 Voir la liste</button></div>
+    <div class="barre"><button class="btn" data-action="nos-jours">📅 Nos jours à la maison</button></div>
     <p class="discret">${[o.placards ? '🏠 Avec mes placards' : '✨ Sans tenir compte des placards', ...nomsRegistres(o.registres)].join(' · ')}</p>${jours}`;
 }
 
@@ -940,6 +972,21 @@ function composerMenus() {
     ${E.menu ? '<p class="discret">Les menus actuels seront remplacés.</p>' : ''}
     <div class="barre"><button type="button" class="btn" data-action="fermer">Annuler</button><button class="btn principal">Composer</button></div></form>`);
 }
+/* ---------- Jours à la maison ---------- */
+function choisirJours() {
+  const auj = aujourdhui(), fin = [jourPlus(auj, 20), E.menu?.jours.at(-1)?.date || ''].sort().at(-1);
+  const moments = MOMENTS.filter(m => E.reglages.repas.includes(m)), lignes = [];
+  for (let d = auj; d <= fin; d = jourPlus(d, 1)) {
+    const h = E.reglages.hors?.[d];
+    lignes.push(`<fieldset class="jour-maison"><div class="ligne-jour"><b>${nomJour(d, 'short')}</b>${moments.map(m =>
+      `<label class="case"><input type="checkbox" name="${m}-${d}" ${h?.m.includes(m) ? '' : 'checked'}> ${m}</label>`).join('')}</div>
+      <input name="note-${d}" value="${esc(h?.note || '')}" placeholder="Facultatif : réveillon chez Mamie…" aria-label="Note pour ${nomJour(d)}" autocomplete="off" maxlength="60"></fieldset>`);
+  }
+  ouvrir(`<h2>📅 Nos jours à la maison</h2>
+    <p class="discret">Décoche les repas pris ailleurs, ou à part. Les plats prévus glissent sur les jours suivants.</p>
+    <form data-form="nos-jours" data-fin="${fin}" class="grille">${lignes.join('')}
+      <div class="barre collante-modale"><button type="button" class="btn" data-action="fermer">Annuler</button><button class="btn principal">Enregistrer</button></div></form>`);
+}
 let registresPlat = [];   // styles affichés dans « Choisir un plat », pour ce plat seulement
 function choisirPlat(ji, m, regs = optionsMenu().registres) {
   registresPlat = regs;
@@ -1234,6 +1281,7 @@ const actions = {
   generer: () => {
     composerMenus();
   },
+  'nos-jours': () => choisirJours(),
   'registre-plat': el => {
     const k = el.dataset.r;
     choisirPlat(+el.dataset.j, el.dataset.m, registresPlat.includes(k) ? registresPlat.filter(x => x !== k) : [...registresPlat, k]);
@@ -1501,7 +1549,17 @@ document.addEventListener('submit', e => {
   if (!type) return;
   e.preventDefault();
   const f = new FormData(form);
-  if (type === 'composer') {
+  if (type === 'nos-jours') {
+    const auj = aujourdhui(), debut = E.menu?.jours[0]?.date || auj, hors = {};
+    for (const [d, h] of Object.entries(E.reglages.hors || {})) if ((d >= debut && d < auj) || d > form.dataset.fin) hors[d] = h;
+    for (let d = auj; d <= form.dataset.fin; d = jourPlus(d, 1)) {
+      const m = MOMENTS.filter(x => E.reglages.repas.includes(x) ? !f.get(`${x}-${d}`) : estHors(d, x));
+      if (m.length) hors[d] = { m, note: (f.get(`note-${d}`) || '').trim() };
+    }
+    E.reglages.hors = hors;
+    replacerPlats(); sauver(); fermer(); rendre();
+    toast(E.menu ? 'Jours enregistrés, les plats ont été replacés' : 'Jours enregistrés, les menus en tiendront compte');
+  } else if (type === 'composer') {
     genererMenu(choixComposer(form));
   } else if (type === 'sans-soir') {
     const mot = f.get('mot').trim().replace(/^sans\s+/i, '');

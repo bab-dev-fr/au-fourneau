@@ -199,3 +199,8 @@ textarea { width: 100%; font: inherit; }
 .filtre[aria-pressed=true] { background: var(--accent); color: var(--accent-texte); border-color: var(--accent); font-weight: 600; }
 label.case input[type=radio] { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--accent); }
 dialog .filtres + .recherche { margin-top: 12px; }
+.jour-maison { padding: 4px 12px; min-width: 0; }
+.ligne-jour { display: flex; align-items: center; gap: 8px; }
+.ligne-jour b { flex: 1; font-weight: 600; }
+.jour-maison > input { display: none; margin-bottom: 6px; }
+.jour-maison:has(input[type=checkbox]:not(:checked)) > input { display: block; }

@@ -31,6 +31,8 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   À la composition, on choisit de tenir compte ou non des placards, et un ou plusieurs styles : simple et équilibré
   (protéine, légumes et féculent, environ 30 à 45 min, même au-delà du temps max du foyer), léger, végétarien,
   rapide (20 min max). Ils se cumulent. Les mêmes styles filtrent « Choisir un plat » (🔀), pour ce plat seulement.
+  « Nos jours à la maison » : on décoche les repas pris ailleurs ou à part (avec une note, ex. « réveillon chez Mamie ») ;
+  les plats prévus glissent, dans l'ordre, sur les jours de présence. Partagé avec le foyer, gardé quand on recompose.
 - **Courses** : ingrédients des menus moins le stock, par rayon. Les articles cochés
   peuvent être rangés dans le stock d'un geste.
 - **Stock** : scan (Open Food Facts), ajout rapide (« 6 œufs, 500 g pâtes »), dates de péremption,
