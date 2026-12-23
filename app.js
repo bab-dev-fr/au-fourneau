@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 29;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 30;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -249,7 +249,7 @@ function deduire(lignes) {
 // Sans endroit choisi : là où le foyer range ce produit d'habitude ; sinon l'épicerie va au placard
 // (à défaut, au premier endroit à température ambiante).
 // Viande : jamais de place d'office, on demande (frigo ou congélateur) ; sauf si le nom dit « surgelé ».
-const EPICERIES = ['epicerie', 'sauce', 'aperitif', 'chips'];
+const EPICERIES = ['epicerie', 'cereales', 'sauce', 'aperitif', 'chips'];
 function lieuParDefaut(ing, nom) {
   const i = ING[ing], n = ` ${norm(nom)} `, dit = (...mots) => mots.some(m => n.includes(` ${m} `));
   if (dit('surgele', 'surgelee', 'congele', 'congelee')) return lieuDeType('congel');
@@ -275,13 +275,13 @@ function retenirPlace(s) {
   if (lieuDe(s.lieu) && !estCongel(s.lieu)) (E.reglages.places ||= {})[clePlace(s.ing, s.nom)] = s.lieu;
 }
 // Produits reconnus depuis peu : on reclasse une seule fois ce qui est déjà en stock (ensuite, les choix faits à la main restent).
-const CLASSEMENT = 28;
+const CLASSEMENT = 30;
 function classerNouveaux() {
   let ids = NOUVEAUX;
   try {
     const fait = +localStorage.getItem('au-fourneau-classement');
     if (fait >= CLASSEMENT) return;
-    if (fait >= 26) ids = ['aperitif'];   // le reste a déjà été classé
+    if (fait >= 26) ids = fait >= 28 ? ['cereales'] : ['aperitif', 'cereales'];   // le reste a déjà été classé
     localStorage.setItem('au-fourneau-classement', CLASSEMENT);   // propre à ce téléphone, jamais partagé
   } catch { return; }
   let n = 0;
@@ -762,7 +762,7 @@ function vueCourses() {
 const TYPES = {
   viande: '🥩 Viandes & charcuterie', poisson: '🐟 Poissons & fruits de mer', legume: '🥕 Légumes', fruit: '🍎 Fruits',
   feculent: '🍝 Féculents & pain', legumineuse: '🫘 Légumineuses & tofu', laitier: '🥛 Produits laitiers', fromage: '🧀 Fromages',
-  oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', sauce: '🍅 Épicerie : sauces',
+  oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', cereales: '🥣 Épicerie : céréales', sauce: '🍅 Épicerie : sauces',
   aperitif: '🥜 Épicerie : apéritif', chips: '🥔 Épicerie : chips', basique: '🧂 Basiques du placard',
 };
 const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
