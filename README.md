@@ -34,7 +34,7 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   « Nos jours à la maison » : on décoche les repas pris ailleurs ou à part (avec une note, ex. « réveillon chez Mamie ») ;
   les plats prévus glissent, dans l'ordre, sur les jours de présence. Partagé avec le foyer, gardé quand on recompose.
 - **Courses** : ingrédients des menus moins le stock, par rayon. Les articles cochés
-  peuvent être rangés dans le stock d'un geste.
+  peuvent être rangés dans le stock d'un geste. La liste se partage (📤) ou s'enregistre en fichier texte, par rayon (📄).
 - **Stock** : scan (Open Food Facts), ajout rapide (« 6 œufs, 500 g pâtes »), dates de péremption,
   tri par date, par type de produit ou par endroit (frigo, congélateur, placard), groupes repliables.
   « Retirer en scannant » : scanner un produit qu'on sort pour le retirer (tout ou en partie).

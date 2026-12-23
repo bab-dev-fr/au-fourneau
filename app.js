@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 20;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 21;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -452,6 +452,17 @@ function texteListe() {
   E.extras.filter(x => !x.fait).forEach(x => lignes.push(`- ${x.nom}`));
   return 'Liste de courses\n' + lignes.join('\n');
 }
+// Version fichier : rangée par rayon, sans ce qui est déjà coché.
+function fichierListe() {
+  const parRayon = {};
+  listeCourses().achats.filter(a => !E.coches[a.id]).forEach(a => (parRayon[ING[a.id].rayon] ||= []).push(`${ING[a.id].nom} : ${fmtQ(a.q, ING[a.id].unite)}`));
+  const blocs = Object.entries(parRayon).sort();
+  const extras = E.extras.filter(x => !x.fait).map(x => x.nom);
+  if (extras.length) blocs.push(['À ajouter', extras]);
+  if (!blocs.length) return '';
+  const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return [`Liste de courses, ${date}`, ...blocs.map(([nom, l]) => [nom.toUpperCase(), ...l.map(x => `[ ] ${x}`)].join('\r\n'))].join('\r\n\r\n') + '\r\n';
+}
 
 /* ---------- Idées avec ce qui reste ---------- */
 function resteDispo() {
@@ -665,6 +676,7 @@ function vueCourses() {
     <p class="discret">${enStock.map(a => esc(ING[a.id].nom)).join(', ')}</p></details>` : '';
   const nbCoches = achats.filter(a => E.coches[a.id]).length + E.extras.filter(x => x.fait).length;
   return `${achats.length ? rayons : '<div class="carte info">Tout ce qu\'il faut pour les menus est déjà en stock 🎉</div>'}${extras}${stockInfo}
+    <div class="barre"><button class="btn" data-action="fichier-liste">📄 Enregistrer en fichier texte</button></div>
     <div class="barre collante"><button class="btn" data-action="partager">📤 Partager</button>
     <button class="btn principal" data-action="ranger" ${nbCoches ? '' : 'disabled'}>${nbCoches ? `Ranger ${nbCoches} article${nbCoches > 1 ? 's' : ''} dans le stock` : 'Coche ce que tu as acheté'}</button></div>`;
 }
@@ -1327,6 +1339,15 @@ const actions = {
       if (navigator.share) await navigator.share({ text: t });
       else { await navigator.clipboard.writeText(t); toast('Liste copiée'); }
     } catch { /* partage annulé */ }
+  },
+  'fichier-liste': () => {
+    const t = fichierListe();
+    if (!t) return toast('La liste est vide : tout est coché ou déjà en stock');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/plain;charset=utf-8' }));   // marque UTF-8 : accents lisibles partout
+    a.download = `liste-courses-${aujourdhui()}.txt`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('Fichier enregistré dans tes téléchargements');
   },
   scanner: () => scanner(),
   'scanner-retrait': () => scanner('retrait'),
