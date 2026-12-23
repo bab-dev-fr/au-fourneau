@@ -4,6 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
+const VERSION = 19;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -872,7 +873,8 @@ function vueFoyer() {
     <section class="carte"><h2>Sauvegarde</h2>
       <p class="discret">Les données restent sur cet appareil. Exporte-les pour les garder ou les passer sur un autre téléphone.</p>
       <div class="barre"><button class="btn" data-action="exporter">⬇ Exporter</button>
-      <label class="btn">⬆ Importer<input type="file" accept="application/json" data-action="importer" hidden></label></div></section>`;
+      <label class="btn">⬆ Importer<input type="file" accept="application/json" data-action="importer" hidden></label></div></section>
+    <p class="discret">Au fourneau, version ${VERSION}</p>`;
 }
 
 /* ---------- Modales ---------- */
@@ -1617,7 +1619,7 @@ function toast(msg) {
   clearTimeout(minuteurToast); minuteurToast = setTimeout(() => t.classList.remove('visible'), 3200);
 }
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 rendre();
 partageRecu();
 if (sync) {
