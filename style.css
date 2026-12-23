@@ -204,3 +204,15 @@ dialog .filtres + .recherche { margin-top: 12px; }
 .ligne-jour b { flex: 1; font-weight: 600; }
 .jour-maison > input { display: none; margin-bottom: 6px; }
 .jour-maison:has(input[type=checkbox]:not(:checked)) > input { display: block; }
+
+/* Choix de l'ingrédient reconnu : groupes repliables */
+.choix-ing { position: relative; display: block; flex: 1; min-width: 0; }
+.choix-ing select { width: 100%; }
+.choix-ing button { position: absolute; inset: 0; width: 100%; background: none; border: 0; border-radius: 10px; cursor: pointer; }
+.groupe-ing { border-bottom: 1px solid var(--bord); }
+.groupe-ing[hidden] { display: none; }
+.groupe-ing summary { padding: 13px 2px; font-weight: 600; }
+.groupe-ing button { display: block; width: 100%; text-align: left; padding: 12px 14px; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.groupe-ing button[hidden] { display: none; }
+.groupe-ing button.actif { color: var(--accent); font-weight: 600; }
+#choix-ing #cherche-ing { width: 100%; margin-bottom: 8px; }

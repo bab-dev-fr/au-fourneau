@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 32;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 33;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -890,7 +890,7 @@ function ligneIngredient(x = {}) {
   return `<fieldset class="produit ingr" data-k="${k}">
     <div class="ligne"><input name="n-${k}" value="${esc(x.nom || '')}" placeholder="Ingrédient" aria-label="Ingrédient" data-auto-ingr="${k}">
       <button type="button" class="icone" aria-label="Retirer cet ingrédient" data-action="retirer-ingr">✕</button></div>
-    <div class="ligne"><select name="i-${k}" aria-label="Ingrédient reconnu" data-ingr="${k}">${optionsIngredients(x.i)}</select>
+    <div class="ligne">${choixIngredient(`i-${k}`, x.i, `data-ingr="${k}"`)}
       <input name="q-${k}" type="number" step="any" min="0" value="${x.q ?? ''}" placeholder="?" aria-label="Quantité" class="court">
       <span class="unite" id="u-${k}">${esc(ING[x.i]?.unite || '')}</span></div>
     <input name="t-${k}" value="${esc(x.texte || '')}" placeholder="Quantité écrite (ex. 2 c. à soupe)" aria-label="Quantité écrite">
@@ -1103,13 +1103,52 @@ function choisirPlat(ji, m, regs = optionsMenu().registres) {
     }).join('')}</div>
     <div class="barre"><button class="btn" data-action="hasard" data-j="${ji}" data-m="${m}" ${liste.length ? '' : 'disabled'}>🎲 Au hasard</button><button class="btn" data-action="fermer">Annuler</button></div>`);
 }
-function optionsIngredients(sel) {
-  // Mêmes groupes que le stock trié par type, par ordre alphabétique, « Autre… » à la fin.
+// Mêmes groupes que le stock trié par type, par ordre alphabétique, « Autre… » à la fin.
+function groupesIngredients() {
   const autre = i => i.nom.startsWith('Autre');
-  const groupes = Object.entries(TYPES).map(([t, nom]) => [nom, INGREDIENTS.filter(i => i.type === t)
+  return Object.entries(TYPES).map(([t, nom]) => [nom, INGREDIENTS.filter(i => i.type === t)
     .sort((a, b) => autre(a) - autre(b) || a.nom.localeCompare(b.nom, 'fr'))]).filter(([, is]) => is.length);
-  return `<option value="">— non classé —</option>` + groupes.map(([g, is]) =>
-    `<optgroup label="${g}">${is.map(i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.nom)}</option>`).join('')}</optgroup>`).join('');
+}
+// Le menu du téléphone ne sait pas replier ses groupes : le select garde la valeur et l'affiche,
+// un bouton transparent posé dessus ouvre notre fenêtre de choix.
+function choixIngredient(name, sel, attributs = '') {
+  return `<span class="choix-ing"><select name="${name}" ${attributs} inert tabindex="-1"><option value="">— non classé —</option>${INGREDIENTS.map(i =>
+    `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.nom)}</option>`).join('')}</select>
+    <button type="button" data-action="choisir-ing" aria-haspopup="dialog" aria-label="Choisir l'ingrédient reconnu"></button></span>`;
+}
+const fenetreIng = Object.assign(document.createElement('dialog'), { id: 'choix-ing' });
+document.body.append(fenetreIng);
+fenetreIng.setAttribute('aria-labelledby', 'titre-choix');
+fenetreIng.addEventListener('click', e => { if (e.target === fenetreIng) fenetreIng.close(); });
+let selectIng = null;
+function ouvrirChoixIng(select) {
+  selectIng = select;
+  const ligne = (id, nom) => `<button type="button" class="${id === select.value ? 'actif' : ''}" ${id === select.value ? 'aria-current="true"' : ''}
+    data-action="prendre-ing" data-id="${id}">${esc(nom)}</button>`;
+  fenetreIng.innerHTML = `<h2 id="titre-choix">Choisir l'ingrédient</h2>
+    <input id="cherche-ing" type="search" placeholder="🔍 Chercher (ex. clémentine)" aria-label="Chercher un ingrédient" autocomplete="off">
+    ${groupesIngredients().map(([g, is]) => { const ici = is.some(i => i.id === select.value); return `<details class="groupe-ing" ${ici ? 'open data-ici="1"' : ''}>
+      <summary>${g} <span class="discret">${is.length}</span></summary>${is.map(i => ligne(i.id, i.nom)).join('')}</details>`; }).join('')}
+    <p class="discret" id="rien-ing" hidden>Rien trouvé. Choisis « Autre… » dans un groupe, ou « Non classé ».</p>
+    <div class="barre collante-modale"><button type="button" class="btn" data-action="prendre-ing" data-id="">Non classé</button>
+      <button type="button" class="btn" data-action="fermer-ing">Annuler</button></div>`;
+  fenetreIng.showModal();
+  fenetreIng.scrollTop = 0;
+  (fenetreIng.querySelector('.actif') || fenetreIng.querySelector('summary')).focus();   // pas la recherche : le clavier cacherait la liste
+}
+function filtrerIng(texte) {
+  const q = norm(texte), trouve = q && detecter(texte);
+  let n = 0;
+  for (const d of fenetreIng.querySelectorAll('details')) {
+    let visibles = 0;
+    for (const b of d.querySelectorAll('button')) {
+      const i = ING[b.dataset.id];
+      const ok = !q || i.id === trouve || [norm(i.nom), ...i.debut, ...i._mots].some(m => (' ' + m).includes(' ' + q));
+      b.hidden = !ok; if (ok) visibles++;
+    }
+    d.hidden = !visibles; d.open = q ? visibles > 0 : !!d.dataset.ici; n += visibles;
+  }
+  document.getElementById('rien-ing').hidden = n > 0;
 }
 function editerStock(id, prerempli) {
   const s = (id && E.stock.find(x => x.id === id)) || { nom: '', ing: null, q: '', u: 'pièce', peremption: '', ...prerempli };
@@ -1120,7 +1159,7 @@ function editerStock(id, prerempli) {
       ${s.code ? `<p class="discret">Code ${esc(s.code)}${s.marque ? ' · ' + esc(s.marque) : ''}</p>` : ''}
       <input type="hidden" name="code" value="${esc(s.code || '')}">
       <label>Produit <input name="nom" required value="${esc(s.nom)}" autocomplete="off" data-auto-ing></label>
-      <label>Ingrédient reconnu <select name="ing">${optionsIngredients(s.ing)}</select></label>
+      <label>Ingrédient reconnu ${choixIngredient('ing', s.ing)}</label>
       <div class="ligne"><label>Quantité <input name="q" type="number" step="any" min="0" value="${s.q ?? ''}" placeholder="?"></label>
       <label>Unité <select name="u">${unites.map(u => `<option ${u === s.u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
       <div class="ligne"><label>Rangé au <select name="lieu">${optionsLieux(s.lieu, '—')}</select></label>
@@ -1338,7 +1377,7 @@ function afficherTicket() {
       <label class="case"><input type="checkbox" name="garder" value="${i}" ${p.alimentaire === false ? '' : 'checked'}>
         <input name="nom-${i}" value="${esc(p.nom || p.libelle)}" aria-label="Nom du produit"></label>
       <p class="discret">${esc(p.libelle || '')}${p.estime ? ' · quantité estimée' : ''}${p.date ? ' · date lue : ' + esc(new Date(p.date + 'T12:00').toLocaleDateString('fr-FR')) : ''}</p>
-      <div class="ligne"><select name="ing-${i}" aria-label="Ingrédient">${optionsIngredients(ing)}</select>
+      <div class="ligne">${choixIngredient(`ing-${i}`, ing)}
         <input name="q-${i}" type="number" step="any" min="0" value="${p.quantite ?? ''}" placeholder="?" aria-label="Quantité" class="court">
         <select name="u-${i}" aria-label="Unité" class="court">${unites.map(x => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
       <label class="date-produit">À consommer avant <input name="e-${i}" type="date" value="${p.date || ''}" data-imprimee="${p.date || ''}"></label>
@@ -1520,6 +1559,16 @@ const actions = {
     sauver(); rendre();
     toast(`${s.nom} : ${n ? minus(NIVEAUX[n].nom) : 'plein'}${noteRangement}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
   },
+  'choisir-ing': el => ouvrirChoixIng(el.parentElement.querySelector('select')),
+  'fermer-ing': () => fenetreIng.close(),
+  'prendre-ing': el => {
+    const s = selectIng;
+    fenetreIng.close();
+    if (!s?.isConnected) return;
+    s.value = el.dataset.id;
+    s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true }));
+    s.parentElement.querySelector('button').focus();
+  },
   terminer: el => proposerFin(el.dataset.id),
   fini: el => {
     const s = E.stock.find(x => x.id === el.dataset.id);
@@ -1688,6 +1737,7 @@ document.addEventListener('input', e => {
     if (id && !sel.dataset.touche) { sel.value = id; document.getElementById('u-' + el.dataset.autoIngr).textContent = ING[id].unite; }
   }
   if (el.dataset.ingr) el.dataset.touche = '1';
+  if (el.id === 'cherche-ing') return filtrerIng(el.value);
   if (el.id === 'recherche-stock') { rechercheStock = el.value; filtrerStock(); }
   if (el.matches('[data-filtre]')) {
     const q = norm(el.value);
