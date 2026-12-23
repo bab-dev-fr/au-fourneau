@@ -4,13 +4,13 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 30;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 31;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
 const recette = id => RECETTE[id] || E.recettes.find(r => r.id === id);
 const toutesRecettes = () => [...RECETTES, ...E.recettes];
-INGREDIENTS.forEach(i => { i._mots = (i.debut.length ? i.mots : [i.nom, ...i.mots]).map(norm); });
+INGREDIENTS.forEach(i => { i.debut = i.debut.map(norm); i._mots = (i.debut.length ? i.mots : [i.nom, ...i.mots]).map(norm); });
 
 const defaut = () => ({
   personnes: [], stock: [], menu: null, coches: {}, extras: [], recettes: [],
@@ -82,16 +82,22 @@ function norm(s) {
     .map(w => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 }
 // Expressions trompeuses retirées avant la détection (« pâte à tartiner » n'est pas des pâtes…)
-const FAUX_AMIS = ['pate a tartiner', 'pate de fruit', 'pate d amande', 'creme dessert', 'creme glacee', 'lait de toilette', 'gateau', 'filtre a cafe', 'filtres a cafe'];
+const FAUX_AMIS = ['lait de toilette', 'eau de javel', 'eau de toilette', 'eau oxygenee', 'chou a la creme', 'filtre a cafe', 'filtres a cafe'];
 // « Chips saveur poulet » : le parfum ne compte pas, ce sont des chips.
 // De même « maquereaux sauce tomate » ou « raviolis au bœuf ».
-const AVANT_TOUT = ['chips', 'raviolis', 'poisson_conserve'];
+const AVANT_TOUT = ['chips', 'raviolis', 'poisson_conserve', 'fruits_sirop'];
+// Mots de ticket sans intérêt en début de nom (« filet clémentines », « bio orange »).
+const DEBUT_VIDE = /^ ((bio|filet|barquette|sachet|botte|boite|pot|paquet|bouteille|lot|tablette|petit|petite|mini|de|d) )+/;
 const SAUCES = ['tomates_concassees', 'sauce_soja', 'pesto'];   // les autres « sauce … » vont dans « sauces »
 function detecter(texte) {
   let t = ' ' + norm(texte) + ' ';
   for (const f of FAUX_AMIS) t = t.split(' ' + norm(f) + ' ').join(' ');
   for (const id of AVANT_TOUT) if (ING[id]._mots.some(m => t.includes(' ' + m + ' '))) return id;
-  for (const i of INGREDIENTS) if (i.debut.some(m => t.startsWith(' ' + m + ' '))) return i.id;
+  let tete = null, long = 0;
+  for (const u of [t, t.replace(DEBUT_VIDE, ' ')]) for (const i of INGREDIENTS) for (const m of i.debut) {
+    if (m.length > long && u.startsWith(' ' + m + ' ')) { tete = i.id; long = m.length; }
+  }
+  if (tete) return tete;
   if (t.startsWith(' sauce ')) return SAUCES.find(id => ING[id]._mots.some(m => t.includes(' ' + m + ' '))) || 'sauces';
   let best = null, len = 0;
   for (const i of INGREDIENTS) for (const m of i._mots) {
@@ -249,7 +255,7 @@ function deduire(lignes) {
 // Sans endroit choisi : là où le foyer range ce produit d'habitude ; sinon l'épicerie va au placard
 // (à défaut, au premier endroit à température ambiante).
 // Viande : jamais de place d'office, on demande (frigo ou congélateur) ; sauf si le nom dit « surgelé ».
-const EPICERIES = ['epicerie', 'cereales', 'sauce', 'aperitif', 'chips'];
+const EPICERIES = ['epicerie', 'cereales', 'sauce', 'boisson', 'aperitif', 'chips'];
 function lieuParDefaut(ing, nom) {
   const i = ING[ing], n = ` ${norm(nom)} `, dit = (...mots) => mots.some(m => n.includes(` ${m} `));
   if (dit('surgele', 'surgelee', 'congele', 'congelee')) return lieuDeType('congel');
@@ -275,19 +281,21 @@ function retenirPlace(s) {
   if (lieuDe(s.lieu) && !estCongel(s.lieu)) (E.reglages.places ||= {})[clePlace(s.ing, s.nom)] = s.lieu;
 }
 // Produits reconnus depuis peu : on reclasse une seule fois ce qui est déjà en stock (ensuite, les choix faits à la main restent).
-const CLASSEMENT = 30;
+const CLASSEMENT = 31;
 function classerNouveaux() {
-  let ids = NOUVEAUX;
+  let ids = NOUVEAUX;   // NOUVEAUX_31 en plus, mais sans toucher à ce qui a été classé à la main
   try {
     const fait = +localStorage.getItem('au-fourneau-classement');
     if (fait >= CLASSEMENT) return;
-    if (fait >= 26) ids = fait >= 28 ? ['cereales'] : ['aperitif', 'cereales'];   // le reste a déjà été classé
+    if (fait >= 30) ids = [];
+    else if (fait >= 26) ids = fait >= 28 ? ['cereales'] : ['aperitif', 'cereales'];   // le reste a déjà été classé
     localStorage.setItem('au-fourneau-classement', CLASSEMENT);   // propre à ce téléphone, jamais partagé
   } catch { return; }
   let n = 0;
   for (const s of E.stock) {
     const id = detecter(s.nom);
-    if (!s.pourMenus && ids.includes(id) && s.ing !== id) { s.ing = id; s.lieu ||= lieuParDefaut(id, s.nom); n++; }
+    const nouveau = NOUVEAUX_31.includes(id) && (!s.ing || ['fruit', 'legume'].includes(ING[s.ing]?.cat));
+    if (!s.pourMenus && (nouveau || ids.includes(id)) && s.ing !== id) { s.ing = id; s.lieu ||= lieuParDefaut(id, s.nom); n++; }
   }
   for (const q of E.reglages.quotidien || []) {
     const id = q.cle.startsWith('n:') && detecter(q.nom);
@@ -341,6 +349,7 @@ function goutVise(gout, ids) {
   const n = norm(gout);
   if (MOTS_CATEGORIE[n]) return ids.some(i => ING[i].cat === MOTS_CATEGORIE[n]);
   const id = detecter(gout);
+  if (ING[id]?.vague && !ids.includes(id)) return null;   // famille large : on cherche aussi le mot dans la recette
   return id ? ids.includes(id) : null;
 }
 function correspond(r, gout) {
@@ -368,7 +377,7 @@ function appreciation(id) {
 /* Registres : ils se cumulent (léger + rapide = léger et rapide). */
 const RAPIDE = 20;
 // Un ingrédient non reconnu peut être de la viande : dans le doute, la recette n'est pas dite végétarienne.
-const vegetarienne = r => !r.ing.some(x => x.i === 'raviolis') && [...r.ing.map(x => x.i), ...(r.placard || []).filter(p => ING[p])].every(i => !['viande', 'poisson'].includes(ING[i]?.cat))
+const vegetarienne = r => ![...r.ing.map(x => x.i), ...(r.autres || []).map(a => detecter(a.nom))].some(i => i === 'raviolis' || i === 'soupes') && [...r.ing.map(x => x.i), ...(r.placard || []).filter(p => ING[p])].every(i => !['viande', 'poisson'].includes(ING[i]?.cat))
   && (r.autres || []).every(a => { const id = detecter(a.nom); return id && !['viande', 'poisson'].includes(ING[id].cat); });
 // Repas complet : une protéine, un vrai légume (pas seulement oignon ou ail) et un féculent.
 const EQUILIBRE_MAX = 45;
@@ -763,7 +772,7 @@ const TYPES = {
   viande: '🥩 Viandes & charcuterie', poisson: '🐟 Poissons & fruits de mer', legume: '🥕 Légumes', fruit: '🍎 Fruits',
   feculent: '🍝 Féculents & pain', legumineuse: '🫘 Légumineuses & tofu', laitier: '🥛 Produits laitiers', fromage: '🧀 Fromages',
   oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', cereales: '🥣 Épicerie : céréales', sauce: '🍅 Épicerie : sauces',
-  aperitif: '🥜 Épicerie : apéritif', chips: '🥔 Épicerie : chips', basique: '🧂 Basiques du placard',
+  boisson: '🥤 Épicerie : boissons', aperitif: '🥜 Épicerie : apéritif', chips: '🥔 Épicerie : chips', basique: '🧂 Basiques du placard',
 };
 const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
 let rechercheStock = '';
@@ -1095,9 +1104,11 @@ function choisirPlat(ji, m, regs = optionsMenu().registres) {
     <div class="barre"><button class="btn" data-action="hasard" data-j="${ji}" data-m="${m}" ${liste.length ? '' : 'disabled'}>🎲 Au hasard</button><button class="btn" data-action="fermer">Annuler</button></div>`);
 }
 function optionsIngredients(sel) {
-  const groupes = {};
-  INGREDIENTS.forEach(i => (groupes[i.rayon] ||= []).push(i));
-  return `<option value="">— non classé —</option>` + Object.entries(groupes).map(([g, is]) =>
+  // Mêmes groupes que le stock trié par type, par ordre alphabétique, « Autre… » à la fin.
+  const autre = i => i.nom.startsWith('Autre');
+  const groupes = Object.entries(TYPES).map(([t, nom]) => [nom, INGREDIENTS.filter(i => i.type === t)
+    .sort((a, b) => autre(a) - autre(b) || a.nom.localeCompare(b.nom, 'fr'))]).filter(([, is]) => is.length);
+  return `<option value="">— non classé —</option>` + groupes.map(([g, is]) =>
     `<optgroup label="${g}">${is.map(i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.nom)}</option>`).join('')}</optgroup>`).join('');
 }
 function editerStock(id, prerempli) {
@@ -1318,7 +1329,7 @@ function afficherTicket() {
   const nbAlim = produits.filter(p => p.alimentaire !== false).length;
   const manques = Object.fromEntries(listeCourses().achats.filter(a => a.q).map(a => [a.id, a.q]));
   const lignes = produits.map((p, i) => {
-    const lu = detecter(p.nom), ing = ING[p.ingredient] && !NOUVEAUX.includes(lu) ? p.ingredient : lu;
+    const lu = detecter(p.nom), ing = ING[p.ingredient] && !NOUVEAUX.includes(lu) && !NOUVEAUX_31.includes(lu) ? p.ingredient : lu;
     const u = unites.includes(p.unite) ? p.unite : (ing ? ING[ing].unite : 'pièce');
     const quot = !photos && p.alimentaire !== false && estQuotidien(cleQuotidien(ing, p.nom || p.libelle));
     const quotHtml = photos ? '' : `<label class="case quot"><input type="checkbox" name="quot-${i}" ${quot ? 'checked' : ''}>
