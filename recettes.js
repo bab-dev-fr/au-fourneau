@@ -109,7 +109,8 @@ const INGREDIENTS = [
 // Registres des menus. Léger : soupes, salades, légumes et poissons (un style de plat, pas une promesse nutritionnelle).
 const LEGERES = new Set(['salade_grecque', 'wraps_thon', 'salade_lentilles', 'buddha_bowl', 'tofu_brocolis', 'saumon_haricots', 'papillote',
   'poulet_citron', 'omelette_champi', 'shakshuka', 'veloute_courgettes', 'veloute_carottes', 'taboule', 'salade_pois_chiches', 'salade_thon_haricots',
-  'wraps_pois_chiches', 'bowl_haricots', 'gaspacho', 'tartines_thon', 'salade_carottes_pommes', 'salade_chevre_noix', 'courgettes_crues']);
+  'wraps_pois_chiches', 'bowl_haricots', 'gaspacho', 'tartines_thon', 'salade_carottes_pommes', 'salade_chevre_noix', 'courgettes_crues',
+  'saumon_brocolis', 'poisson_provencale']);
 const SANS_CUISSON = new Set(['wraps_thon', 'salade_grecque', 'taboule', 'salade_pois_chiches', 'salade_thon_haricots', 'tomates_mozza',
   'wraps_pois_chiches', 'wraps_jambon', 'bowl_haricots', 'gaspacho', 'tartines_chevre', 'tartines_thon', 'salade_carottes_pommes',
   'salade_chevre_noix', 'courgettes_crues']);
@@ -212,6 +213,41 @@ const RECETTES = [
     'Laver la salade, couper la pomme et le chèvre.', 'Mélanger avec les noix et une vinaigrette.', 'Servir avec du pain.']],
   ['courgettes_crues', 'Courgettes râpées à la feta', 10, [['courgettes', 1], ['feta', 50], ['citron', 0.25], ['herbes', 0.25], ['pain', 2]], ['huile', 'poivre'], [
     'Râper les courgettes crues.', 'Ajouter feta émiettée, herbes, citron et huile.', 'Servir avec du pain.']],
+  // Repas complets : viande, poisson, œufs ou légumineuses + légumes + féculent.
+  ['poulet_four', 'Poulet au four, pommes de terre et carottes', 45, [['poulet', 130], ['pommes_de_terre', 200], ['carottes', 1], ['oignons', 0.5]], ['huile', 'sel', 'epices'], [
+    'Four à 200 °C.', 'Couper pommes de terre et carottes en petits morceaux, l\'oignon en quartiers.', 'Mélanger sur une plaque avec le poulet, l\'huile et les épices.', 'Enfourner 35 min, jusqu\'à ce que le poulet soit cuit à cœur.']],
+  ['poulet_basquaise', 'Poulet basquaise et riz', 40, [['poulet', 130], ['poivrons', 0.75], ['tomates_concassees', 120], ['oignons', 0.5], ['riz', 60]], ['huile', 'sel', 'epices'], [
+    'Dorer le poulet en morceaux, réserver.', 'Faire revenir oignon et poivrons 5 min.', 'Ajouter sauce tomate et poulet, mijoter 20 min.', 'Pendant ce temps, cuire le riz.']],
+  ['poulet_poireaux', 'Poulet aux poireaux et riz', 35, [['poulet', 120], ['poireaux', 1], ['creme', 40], ['riz', 60]], ['huile', 'sel', 'poivre'], [
+    'Lancer le riz.', 'Faire fondre les poireaux émincés 10 min.', 'Ajouter le poulet en morceaux, cuire 12 min.', 'Verser la crème, laisser épaissir 3 min.']],
+  ['hachis_parmentier', 'Hachis parmentier aux carottes et salade', 45, [['boeuf_hache', 100], ['pommes_de_terre', 220], ['carottes', 0.5], ['oignons', 0.5], ['lait', 40], ['salade', 30]], ['huile', 'sel', 'poivre'], [
+    'Cuire les pommes de terre en morceaux 15 min à l\'eau, les écraser avec le lait.', 'Faire revenir oignon, carotte râpée et viande 10 min.', 'Superposer viande et purée dans un plat, enfourner 15 min à 200 °C.', 'Servir avec la salade.']],
+  ['bolognaise', 'Pâtes bolognaise aux légumes', 35, [['pates', 80], ['boeuf_hache', 90], ['carottes', 0.5], ['courgettes', 0.5], ['tomates_concassees', 120], ['oignons', 0.5]], ['huile', 'sel', 'poivre'], [
+    'Faire revenir oignon, carotte et courgette en petits dés.', 'Ajouter la viande et la dorer.', 'Verser la sauce tomate, mijoter 20 min.', 'Cuire les pâtes et servir avec la sauce.']],
+  ['boulettes_semoule', 'Boulettes, courgettes et semoule', 35, [['boeuf_hache', 110], ['courgettes', 0.75], ['tomates_concassees', 100], ['semoule', 60]], ['huile', 'sel', 'epices'], [
+    'Former des petites boulettes avec la viande et les épices, les dorer.', 'Ajouter courgettes en dés et sauce tomate, mijoter 20 min.', 'Verser l\'eau bouillante sur la semoule, couvrir 5 min.']],
+  ['courgettes_farcies', 'Courgettes farcies et riz', 45, [['courgettes', 1], ['boeuf_hache', 100], ['tomates_concassees', 80], ['oignons', 0.25], ['riz', 60]], ['huile', 'sel', 'epices'], [
+    'Four à 200 °C. Couper les courgettes en deux, les creuser.', 'Mélanger viande, oignon, chair des courgettes et épices, garnir.', 'Napper de sauce tomate, enfourner 35 min.', 'Cuire le riz pendant ce temps.']],
+  ['saucisses_lentilles', 'Saucisses, lentilles et pommes de terre', 40, [['saucisses', 1.5], ['lentilles', 60], ['carottes', 1], ['pommes_de_terre', 120], ['oignons', 0.5]], ['huile', 'sel'], [
+    'Faire revenir oignon et carottes en rondelles.', 'Ajouter lentilles, pommes de terre en dés et 3 fois leur volume d\'eau, cuire 25 min.', 'Dorer les saucisses à la poêle, les ajouter pour finir.']],
+  ['gratin_jambon', 'Gratin de pâtes jambon-brocolis', 40, [['pates', 70], ['jambon', 50], ['brocolis', 150], ['creme', 40], ['fromage_rape', 25]], ['sel', 'poivre'], [
+    'Cuire pâtes et brocolis dans la même eau.', 'Mélanger avec le jambon en dés et la crème dans un plat.', 'Parsemer de fromage, enfourner 15 min à 200 °C.']],
+  ['saumon_brocolis', 'Saumon au four, brocolis et riz', 30, [['saumon', 130], ['brocolis', 180], ['citron', 0.25], ['riz', 60]], ['huile', 'sel', 'poivre'], [
+    'Four à 200 °C, lancer le riz.', 'Disposer saumon et petits bouquets de brocoli sur une plaque, huiler.', 'Enfourner 15 à 18 min, arroser de citron.']],
+  ['poisson_provencale', 'Poisson à la provençale et semoule', 35, [['cabillaud', 130], ['tomates', 120], ['courgettes', 0.5], ['ail', 0.5], ['semoule', 60]], ['huile', 'sel', 'epices'], [
+    'Four à 200 °C.', 'Faire revenir courgette, tomates et ail 8 min.', 'Verser dans un plat, poser le poisson dessus, enfourner 18 min.', 'Préparer la semoule à l\'eau bouillante.']],
+  ['poisson_poireaux', 'Gratin de poisson, poireaux et pommes de terre', 45, [['cabillaud', 120], ['poireaux', 1], ['pommes_de_terre', 180], ['creme', 50]], ['huile', 'sel', 'poivre'], [
+    'Cuire les pommes de terre en rondelles 12 min à l\'eau.', 'Faire fondre les poireaux émincés 10 min.', 'Superposer pommes de terre, poireaux et poisson, verser la crème.', 'Enfourner 20 min à 200 °C.']],
+  ['curry_crevettes', 'Curry de crevettes, petits pois et riz', 30, [['crevettes', 100], ['petits_pois', 80], ['carottes', 0.5], ['lait_coco', 70], ['curry', 0], ['riz', 60]], ['huile', 'sel'], [
+    'Lancer le riz.', 'Faire revenir la carotte en fines rondelles 8 min.', 'Ajouter curry, lait de coco et petits pois, cuire 8 min.', 'Ajouter les crevettes, cuire encore 5 min.']],
+  ['tortilla_pdt', 'Tortilla pommes de terre-poivron et salade', 35, [['oeufs', 2], ['pommes_de_terre', 180], ['poivrons', 0.5], ['oignons', 0.25], ['salade', 40]], ['huile', 'sel', 'poivre'], [
+    'Cuire à couvert pommes de terre, poivron et oignon en petits dés 18 min.', 'Verser les œufs battus, cuire 6 min à feu doux.', 'Retourner à l\'aide d\'une assiette, cuire 3 min, servir avec la salade.']],
+  ['couscous_legumes', 'Couscous de légumes aux pois chiches', 40, [['semoule', 70], ['pois_chiches', 100], ['carottes', 1], ['courgettes', 0.5], ['tomates_concassees', 60], ['oignons', 0.25], ['bouillon', 0.25]], ['huile', 'sel', 'epices'], [
+    'Faire revenir oignon et carottes avec les épices.', 'Couvrir d\'eau, ajouter bouillon et sauce tomate, cuire 15 min.', 'Ajouter courgettes et pois chiches, cuire 12 min.', 'Servir sur la semoule.']],
+  ['parmentier_lentilles', 'Parmentier de lentilles aux carottes', 45, [['lentilles', 60], ['pommes_de_terre', 220], ['carottes', 1], ['tomates_concassees', 80], ['oignons', 0.5], ['lait', 40]], ['huile', 'sel', 'epices'], [
+    'Cuire les pommes de terre à l\'eau, les écraser avec le lait.', 'Faire revenir oignon et carottes en petits dés, ajouter lentilles, sauce tomate et 2 fois leur volume d\'eau, cuire 20 min.', 'Couvrir de purée, enfourner 10 min à 200 °C.']],
+  ['tofu_legumes', 'Riz sauté au tofu et légumes', 30, [['tofu', 100], ['riz', 60], ['carottes', 0.5], ['courgettes', 0.5], ['petits_pois', 50], ['sauce_soja', 15]], ['huile'], [
+    'Cuire le riz.', 'Dorer le tofu en dés, réserver.', 'Sauter carotte et courgette en petits dés 8 min, ajouter les petits pois.', 'Remettre le tofu, ajouter riz et sauce soja, sauter 3 min.']],
 ].map(([id, nom, temps, ing, placard, etapes]) => ({
   id, nom, temps, ing: ing.map(([i, q]) => ({ i, q })), placard, etapes, leger: LEGERES.has(id), sansCuisson: SANS_CUISSON.has(id),
 }));

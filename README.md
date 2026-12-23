@@ -28,7 +28,8 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   et ce qui périme bientôt. 🔀 pour changer un plat, « C'est cuisiné » déduit du stock.
   Les menus finissent ce qui est entamé : un produit frais ouvert par un repas (crème, lardons, fromage…)
   ou déjà entamé dans les réserves revient dans un plat des 3 jours suivants (♻️ finit la crème).
-  À la composition, on choisit de tenir compte ou non des placards, et un ou plusieurs styles : léger, végétarien,
+  À la composition, on choisit de tenir compte ou non des placards, et un ou plusieurs styles : simple et équilibré
+  (protéine, légumes et féculent, environ 30 à 45 min, même au-delà du temps max du foyer), léger, végétarien,
   rapide (20 min max). Ils se cumulent. Les mêmes styles filtrent « Choisir un plat » (🔀), pour ce plat seulement.
 - **Courses** : ingrédients des menus moins le stock, par rayon. Les articles cochés
   peuvent être rangés dans le stock d'un geste.
