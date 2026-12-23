@@ -197,3 +197,5 @@ textarea { width: 100%; font: inherit; }
 .filtres { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 .filtre { border: 1px solid var(--bord); background: var(--surface); color: var(--texte); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .88rem; cursor: pointer; }
 .filtre[aria-pressed=true] { background: var(--accent); color: var(--accent-texte); border-color: var(--accent); font-weight: 600; }
+label.case input[type=radio] { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--accent); }
+dialog .filtres + .recherche { margin-top: 12px; }

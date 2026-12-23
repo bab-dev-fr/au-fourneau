@@ -106,6 +106,14 @@ const INGREDIENTS = [
   id, nom, cat, unite, mots, allergenes, porc: !!opt.porc, rayon: opt.rayon || RAYONS[cat], transforme: TRANSFORMES.includes(id),
 }));
 
+// Registres des menus. Léger : soupes, salades, légumes et poissons (un style de plat, pas une promesse nutritionnelle).
+const LEGERES = new Set(['salade_grecque', 'wraps_thon', 'salade_lentilles', 'buddha_bowl', 'tofu_brocolis', 'saumon_haricots', 'papillote',
+  'poulet_citron', 'omelette_champi', 'shakshuka', 'veloute_courgettes', 'veloute_carottes', 'taboule', 'salade_pois_chiches', 'salade_thon_haricots',
+  'wraps_pois_chiches', 'bowl_haricots', 'gaspacho', 'tartines_thon', 'salade_carottes_pommes', 'salade_chevre_noix', 'courgettes_crues']);
+const SANS_CUISSON = new Set(['wraps_thon', 'salade_grecque', 'taboule', 'salade_pois_chiches', 'salade_thon_haricots', 'tomates_mozza',
+  'wraps_pois_chiches', 'wraps_jambon', 'bowl_haricots', 'gaspacho', 'tartines_chevre', 'tartines_thon', 'salade_carottes_pommes',
+  'salade_chevre_noix', 'courgettes_crues']);
+
 // Recettes : [id, nom, minutes, ingrédients [[id, q]], ingrédients de placard, étapes]
 const RECETTES = [
   ['carbonara', 'Pâtes carbonara', 20, [['pates', 100], ['lardons', 50], ['oeufs', 1], ['parmesan', 20]], ['sel', 'poivre'], [
@@ -177,8 +185,35 @@ const RECETTES = [
     'Faire revenir l\'oignon, ajouter courgettes en dés.', 'Couvrir d\'eau + bouillon, cuire 15 min.', 'Mixer avec le chèvre.']],
   ['veloute_carottes', 'Velouté carottes-coco', 25, [['carottes', 2], ['lait_coco', 50], ['oignons', 0.25], ['bouillon', 0.25]], ['huile', 'sel', 'epices'], [
     'Faire revenir l\'oignon, ajouter les carottes en rondelles.', 'Couvrir d\'eau + bouillon, cuire 20 min.', 'Mixer avec le lait de coco.']],
+  // Sans cuisson : rien à faire chauffer (au plus une bouilloire).
+  ['taboule', 'Taboulé tomate-concombre', 15, [['semoule', 60], ['tomates', 100], ['concombre', 0.25], ['herbes', 0.25], ['citron', 0.5]], ['huile', 'sel', 'poivre'], [
+    'Verser de l\'eau bouillante à hauteur sur la semoule, couvrir 5 min, égrener.', 'Couper tomates et concombre en petits dés, ciseler les herbes.', 'Mélanger avec le jus de citron et l\'huile.']],
+  ['salade_pois_chiches', 'Salade de pois chiches à la feta', 10, [['pois_chiches', 120], ['tomates', 80], ['concombre', 0.25], ['feta', 40], ['citron', 0.25]], ['huile', 'sel', 'poivre'], [
+    'Rincer et égoutter les pois chiches en conserve.', 'Couper tomates, concombre et feta en dés.', 'Mélanger, arroser de citron et d\'huile.']],
+  ['salade_thon_haricots', 'Salade thon, haricots rouges et maïs', 10, [['thon', 60], ['haricots_rouges', 80], ['mais', 40], ['tomates', 80], ['oignons', 0.25]], ['huile', 'vinaigre', 'sel'], [
+    'Rincer et égoutter haricots et maïs en conserve.', 'Couper les tomates, émincer l\'oignon.', 'Mélanger avec le thon émietté et assaisonner.']],
+  ['tomates_mozza', 'Tomates-mozzarella au pesto', 10, [['tomates', 150], ['mozzarella', 60], ['pesto', 15], ['pain', 2]], ['huile', 'sel'], [
+    'Trancher tomates et mozzarella, les alterner dans l\'assiette.', 'Ajouter le pesto et un filet d\'huile.', 'Servir avec du pain.']],
+  ['wraps_pois_chiches', 'Wraps pois chiches écrasés et carotte', 15, [['tortillas', 2], ['pois_chiches', 100], ['carottes', 0.5], ['salade', 30], ['citron', 0.25]], ['huile', 'sel', 'epices'], [
+    'Écraser les pois chiches en conserve à la fourchette avec citron, huile et épices.', 'Râper la carotte.', 'Tartiner les tortillas, garnir de carotte et salade, rouler.']],
+  ['wraps_jambon', 'Wraps jambon-crudités', 10, [['tortillas', 2], ['jambon', 60], ['salade', 30], ['tomates', 60], ['fromage_rape', 20]], ['moutarde'], [
+    'Étaler un peu de moutarde sur les tortillas.', 'Garnir de jambon, salade, tomates et fromage.', 'Rouler et couper en deux.']],
+  ['bowl_haricots', 'Bowl haricots rouges, avocat et maïs', 10, [['haricots_rouges', 100], ['avocat', 0.5], ['mais', 50], ['tomates', 80], ['citron', 0.25]], ['huile', 'sel', 'epices'], [
+    'Rincer et égoutter haricots et maïs en conserve.', 'Couper avocat et tomates.', 'Disposer en bol, assaisonner citron, huile et épices.']],
+  ['gaspacho', 'Gaspacho et tartines de chèvre', 15, [['tomates', 250], ['concombre', 0.25], ['poivrons', 0.25], ['ail', 0.25], ['pain', 2], ['chevre', 30]], ['huile', 'vinaigre', 'sel'], [
+    'Couper tomates, concombre, poivron et ail.', 'Mixer avec huile, vinaigre et sel, ajouter un peu d\'eau froide si besoin.', 'Servir frais avec du pain et du chèvre.']],
+  ['tartines_chevre', 'Tartines chèvre-tomate aux herbes', 10, [['pain', 3], ['chevre', 50], ['tomates', 80], ['herbes', 0.25]], ['huile', 'poivre'], [
+    'Tartiner le pain de chèvre.', 'Ajouter des rondelles de tomate et les herbes ciselées.', 'Terminer par un filet d\'huile et du poivre.']],
+  ['tartines_thon', 'Tartines thon-concombre', 10, [['pain', 3], ['thon', 60], ['yaourts', 0.25], ['concombre', 0.25], ['citron', 0.25]], ['sel', 'poivre'], [
+    'Mélanger thon, yaourt et citron.', 'Tartiner le pain.', 'Couvrir de fines rondelles de concombre.']],
+  ['salade_carottes_pommes', 'Salade carottes, pomme et pois chiches', 15, [['carottes', 1], ['pommes', 0.5], ['pois_chiches', 100], ['citron', 0.25], ['pain', 1]], ['huile', 'sel'], [
+    'Râper les carottes, couper la pomme en petits dés.', 'Ajouter les pois chiches en conserve égouttés.', 'Assaisonner citron-huile, servir avec du pain.']],
+  ['salade_chevre_noix', 'Salade verte chèvre, pomme et noix', 10, [['salade', 60], ['chevre', 40], ['pommes', 0.5], ['noix', 15], ['pain', 2]], ['huile', 'vinaigre', 'sel'], [
+    'Laver la salade, couper la pomme et le chèvre.', 'Mélanger avec les noix et une vinaigrette.', 'Servir avec du pain.']],
+  ['courgettes_crues', 'Courgettes râpées à la feta', 10, [['courgettes', 1], ['feta', 50], ['citron', 0.25], ['herbes', 0.25], ['pain', 2]], ['huile', 'poivre'], [
+    'Râper les courgettes crues.', 'Ajouter feta émiettée, herbes, citron et huile.', 'Servir avec du pain.']],
 ].map(([id, nom, temps, ing, placard, etapes]) => ({
-  id, nom, temps, ing: ing.map(([i, q]) => ({ i, q })), placard, etapes,
+  id, nom, temps, ing: ing.map(([i, q]) => ({ i, q })), placard, etapes, leger: LEGERES.has(id), sansCuisson: SANS_CUISSON.has(id),
 }));
 
 // Modèles pour improviser avec ce qui reste dans les réserves.
