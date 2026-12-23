@@ -93,7 +93,7 @@ const INGREDIENTS = [
   ['lait', 'Lait', 'laitier', 'ml', ['lait', 'demi ecreme'], ['lactose']],
   ['creme', 'Crème', 'laitier', 'ml', ['creme', 'creme fraiche', 'creme liquide', 'creme epaisse'], ['lactose']],
   ['beurre', 'Beurre', 'laitier', 'g', ['beurre'], ['lactose']],
-  ['yaourts', 'Yaourts', 'laitier', 'pièce', ['yaourt', 'yogourt', 'fromage blanc'], ['lactose']],
+  ['yaourts', 'Yaourts, fromage blanc, faisselle', 'laitier', 'pièce', ['yaourt', 'yogourt', 'yoghourt', 'fromage blanc', 'faisselle', 'skyr'], ['lactose'], { lieu: 'frais' }],
   ['fromage_rape', 'Fromage râpé', 'fromage', 'g', ['fromage', 'fromage rape', 'emmental', 'gruyere', 'comte', 'cheddar', 'rape'], ['lactose']],
   ['mozzarella', 'Mozzarella', 'fromage', 'g', ['mozzarella', 'burrata'], ['lactose']],
   ['feta', 'Feta', 'fromage', 'g', ['feta'], ['lactose']],

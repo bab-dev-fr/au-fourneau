@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 31;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 32;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -281,7 +281,7 @@ function retenirPlace(s) {
   if (lieuDe(s.lieu) && !estCongel(s.lieu)) (E.reglages.places ||= {})[clePlace(s.ing, s.nom)] = s.lieu;
 }
 // Produits reconnus depuis peu : on reclasse une seule fois ce qui est déjà en stock (ensuite, les choix faits à la main restent).
-const CLASSEMENT = 31;
+const CLASSEMENT = 32;
 function classerNouveaux() {
   let ids = NOUVEAUX;   // NOUVEAUX_31 en plus, mais sans toucher à ce qui a été classé à la main
   try {
@@ -295,7 +295,7 @@ function classerNouveaux() {
   for (const s of E.stock) {
     const id = detecter(s.nom);
     const nouveau = NOUVEAUX_31.includes(id) && (!s.ing || ['fruit', 'legume'].includes(ING[s.ing]?.cat));
-    if (!s.pourMenus && (nouveau || ids.includes(id)) && s.ing !== id) { s.ing = id; s.lieu ||= lieuParDefaut(id, s.nom); n++; }
+    if (id && !s.pourMenus && (!s.ing || nouveau || ids.includes(id)) && s.ing !== id) { s.ing = id; s.lieu ||= lieuParDefaut(id, s.nom); n++; }
   }
   for (const q of E.reglages.quotidien || []) {
     const id = q.cle.startsWith('n:') && detecter(q.nom);
