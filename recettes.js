@@ -92,6 +92,7 @@ const INGREDIENTS = [
   ['curry', 'Curry', 'epicerie', 'g', ['curry', 'garam masala']],
   ['olives', 'Olives', 'epicerie', 'g', ['olive']],
   ['bouillon', 'Bouillon', 'epicerie', 'pièce', ['bouillon', 'cube'], [], {}],
+  ['cafe', 'Café', 'epicerie', 'g', ['cafe', 'cafe moulu', 'cafe en grain', 'capsule de cafe', 'dosette de cafe', 'expresso', 'espresso', 'nespresso']],
   ['noix', 'Noix / amandes', 'epicerie', 'g', ['noix', 'amande', 'noisette', 'cajou', 'pistache'], ['fruits_a_coque']],
 
   ['sel', 'Sel', 'basique', 'g', ['sel']],

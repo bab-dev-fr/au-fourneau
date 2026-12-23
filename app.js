@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 22;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 23;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -82,7 +82,7 @@ function norm(s) {
     .map(w => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 }
 // Expressions trompeuses retirées avant la détection (« pâte à tartiner » n'est pas des pâtes…)
-const FAUX_AMIS = ['pate a tartiner', 'pate de fruit', 'pate d amande', 'pate a pizza', 'creme dessert', 'creme glacee', 'lait de toilette', 'gateau'];
+const FAUX_AMIS = ['pate a tartiner', 'pate de fruit', 'pate d amande', 'pate a pizza', 'creme dessert', 'creme glacee', 'lait de toilette', 'gateau', 'filtre a cafe', 'filtres a cafe'];
 function detecter(texte) {
   let t = ' ' + norm(texte) + ' ';
   for (const f of FAUX_AMIS) t = t.split(' ' + norm(f) + ' ').join(' ');
@@ -220,6 +220,19 @@ function deduire(lignes) {
     }
   }
 }
+// Épicerie sans endroit choisi : au placard (à défaut, le premier endroit à température ambiante).
+function lieuParDefaut(ing) {
+  if (ING[ing]?.cat !== 'epicerie') return undefined;
+  const secs = E.lieux.filter(l => l.type === 'ambiant');
+  return (secs.find(l => norm(l.nom).includes('placard')) || secs[0])?.id;
+}
+// Le café n'était pas reconnu avant la version 23 : on classe celui qui est déjà noté.
+function classerCafe() {
+  let n = 0;
+  for (const s of E.stock) if (!s.ing && detecter(s.nom) === 'cafe') { s.ing = 'cafe'; s.lieu ||= lieuParDefaut('cafe'); n++; }
+  for (const q of E.reglages.quotidien || []) if (q.cle.startsWith('n:') && detecter(q.nom) === 'cafe') { q.cle = 'i:cafe'; n++; }
+  if (n) sauver();
+}
 function analyserSaisie(texte) {
   return texte.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).map(s => {
     const m = s.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l|tranches?|gousses?)?\s+(?:de\s+|d['’]\s*)?(.+)$/i);
@@ -232,7 +245,7 @@ function analyserSaisie(texte) {
     if (u && u.startsWith('tranche')) u = 'tranche';
     if (u && u.startsWith('gousse')) u = 'gousse';
     if (!u) u = ing ? (ING[ing].unite === 'g' || ING[ing].unite === 'ml' ? 'pièce' : ING[ing].unite) : 'pièce';
-    return { id: uid(), nom: nom.charAt(0).toUpperCase() + nom.slice(1), ing, q, u, peremption: '' };
+    return { id: uid(), nom: nom.charAt(0).toUpperCase() + nom.slice(1), ing, q, u, peremption: '', lieu: lieuParDefaut(ing) };
   });
 }
 
@@ -1337,11 +1350,11 @@ const actions = {
     const { achats } = listeCourses();
     let n = 0;
     for (const a of achats) if (E.coches[a.id]) {
-      E.stock.push({ id: uid(), nom: ING[a.id].nom, ing: a.id, q: a.q, u: ING[a.id].unite, peremption: '' }); n++;
+      E.stock.push({ id: uid(), nom: ING[a.id].nom, ing: a.id, q: a.q, u: ING[a.id].unite, peremption: '', lieu: lieuParDefaut(a.id) }); n++;
     }
     for (const x of E.extras.filter(x => x.fait)) {
       const ing = detecter(x.nom);
-      if (ing && ING[ing].cat !== 'basique') { E.stock.push({ id: uid(), nom: x.nom, ing, q: null, u: ING[ing].unite, peremption: '' }); n++; }
+      if (ing && ING[ing].cat !== 'basique') { E.stock.push({ id: uid(), nom: x.nom, ing, q: null, u: ING[ing].unite, peremption: '', lieu: lieuParDefaut(ing) }); n++; }
     }
     E.extras = E.extras.filter(x => !x.fait); E.coches = {};
     sauver(); rendre(); toast(`${n} article${n > 1 ? 's' : ''} rangé${n > 1 ? 's' : ''} dans le stock`);
@@ -1623,7 +1636,7 @@ document.addEventListener('submit', e => {
     const inconnus = items.filter(i => !i.ing).length;
     toast(`${items.length} ajouté${items.length > 1 ? 's' : ''}${inconnus ? ` (${inconnus} non reconnu${inconnus > 1 ? 's' : ''} : touche pour préciser)` : ''}`);
   } else if (type === 'stock') {
-    const data = { nom: f.get('nom').trim(), ing: f.get('ing') || null, q: f.get('q') === '' ? null : +f.get('q'), u: f.get('u'), peremption: f.get('peremption'), lieu: f.get('lieu') || undefined, code: f.get('code') || undefined };
+    const data = { nom: f.get('nom').trim(), ing: f.get('ing') || null, q: f.get('q') === '' ? null : +f.get('q'), u: f.get('u'), peremption: f.get('peremption'), lieu: f.get('lieu') || (form.dataset.id ? undefined : lieuParDefaut(f.get('ing'))), code: f.get('code') || undefined };
     const id = form.dataset.id;
     const existant = id && E.stock.find(x => x.id === id);   // peut avoir été supprimé entre-temps sur un autre téléphone
     if (existant && data.q !== (existant.q ?? null)) { data.niveau = undefined; data.qInit = undefined; }   // quantité saisie : elle remplace le niveau
@@ -1643,7 +1656,7 @@ document.addEventListener('submit', e => {
     let nStock = 0, nQuot = 0, nMenus = 0;
     for (const i of garder) {
       const q = f.get(`q-${i}`), nom = f.get(`nom-${i}`).trim() || 'Produit', ing = f.get(`ing-${i}`) || null;
-      const item = { id: uid(), nom, ing, q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: f.get(`e-${i}`) || '', lieu: f.get('lieu') || undefined };
+      const item = { id: uid(), nom, ing, q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: f.get(`e-${i}`) || '', lieu: f.get('lieu') || lieuParDefaut(ing) };
       const cle = cleQuotidien(ing, nom);
       if (f.get(`quot-${i}`)) {
         retenirQuotidien(cle, ing ? ING[ing].nom : nom); nQuot++;
@@ -1727,6 +1740,7 @@ function toast(msg) {
 }
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+classerCafe();
 rendre();
 partageRecu();
 if (sync) {
