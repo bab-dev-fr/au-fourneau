@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 27;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 28;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -249,6 +249,7 @@ function deduire(lignes) {
 // Sans endroit choisi : là où le foyer range ce produit d'habitude ; sinon l'épicerie va au placard
 // (à défaut, au premier endroit à température ambiante).
 // Viande : jamais de place d'office, on demande (frigo ou congélateur) ; sauf si le nom dit « surgelé ».
+const EPICERIES = ['epicerie', 'sauce', 'aperitif', 'chips'];
 function lieuParDefaut(ing, nom) {
   const i = ING[ing], n = ` ${norm(nom)} `, dit = (...mots) => mots.some(m => n.includes(` ${m} `));
   if (dit('surgele', 'surgelee', 'congele', 'congelee')) return lieuDeType('congel');
@@ -256,10 +257,10 @@ function lieuParDefaut(ing, nom) {
   const habitude = E.reglages.places?.[clePlace(ing, nom)];
   if (lieuDe(habitude)) return habitude;
   if (dit('frai', 'fraiche')) return lieuDeType('frais');
-  const type = i?.lieu || (i?.type === 'epicerie' ? 'placard' : i?.cat === 'fromage' ? 'frais' : null);
+  const type = i?.lieu || (EPICERIES.includes(i?.type) ? 'placard' : i?.cat === 'fromage' ? 'frais' : null);
   if (!type) return undefined;
   const defaut = lieuDeType(type);
-  if (!['epicerie', 'sauce'].includes(i.type)) return defaut;
+  if (!EPICERIES.includes(i.type)) return defaut;
   return E.stock.find(s => s.ing === ing && !s.niveau && s.lieu !== defaut && lieuDe(s.lieu)?.type === 'ambiant')?.lieu || defaut;
 }
 // frais, congel, placard, ou reserve (le cellier s'il existe, sinon le placard).
@@ -274,16 +275,19 @@ function retenirPlace(s) {
   if (lieuDe(s.lieu) && !estCongel(s.lieu)) (E.reglages.places ||= {})[clePlace(s.ing, s.nom)] = s.lieu;
 }
 // Produits reconnus depuis peu : on reclasse une seule fois ce qui est déjà en stock (ensuite, les choix faits à la main restent).
-const CLASSEMENT = 26;
+const CLASSEMENT = 28;
 function classerNouveaux() {
+  let ids = NOUVEAUX;
   try {
-    if (+localStorage.getItem('au-fourneau-classement') >= CLASSEMENT) return;
+    const fait = +localStorage.getItem('au-fourneau-classement');
+    if (fait >= CLASSEMENT) return;
+    if (fait >= 26) ids = ['aperitif'];   // le reste a déjà été classé
     localStorage.setItem('au-fourneau-classement', CLASSEMENT);   // propre à ce téléphone, jamais partagé
   } catch { return; }
   let n = 0;
   for (const s of E.stock) {
     const id = detecter(s.nom);
-    if (!s.pourMenus && NOUVEAUX.includes(id) && s.ing !== id) { s.ing = id; s.lieu ||= lieuParDefaut(id, s.nom); n++; }
+    if (!s.pourMenus && ids.includes(id) && s.ing !== id) { s.ing = id; s.lieu ||= lieuParDefaut(id, s.nom); n++; }
   }
   for (const q of E.reglages.quotidien || []) {
     const id = q.cle.startsWith('n:') && detecter(q.nom);
@@ -758,7 +762,8 @@ function vueCourses() {
 const TYPES = {
   viande: '🥩 Viandes & charcuterie', poisson: '🐟 Poissons & fruits de mer', legume: '🥕 Légumes', fruit: '🍎 Fruits',
   feculent: '🍝 Féculents & pain', legumineuse: '🫘 Légumineuses & tofu', laitier: '🥛 Produits laitiers', fromage: '🧀 Fromages',
-  oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', sauce: '🍅 Épicerie : sauces', basique: '🧂 Basiques du placard',
+  oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', sauce: '🍅 Épicerie : sauces',
+  aperitif: '🥜 Épicerie : apéritif', chips: '🥔 Épicerie : chips', basique: '🧂 Basiques du placard',
 };
 const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
 let rechercheStock = '';

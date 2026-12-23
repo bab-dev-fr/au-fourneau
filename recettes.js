@@ -15,11 +15,11 @@ const ALLERGENES = {
 };
 // Produits transformés : leur composition change selon la marque, l'étiquette fait foi.
 const TRANSFORMES = ['pain', 'tortillas', 'gnocchis', 'nouilles', 'pate_feuilletee', 'lardons', 'jambon', 'chorizo', 'saucisses',
-  'tomates_concassees', 'lait_coco', 'pesto', 'sauce_soja', 'curry', 'olives', 'bouillon', 'vinaigre', 'moutarde', 'epices', 'chips',
+  'tomates_concassees', 'lait_coco', 'pesto', 'sauce_soja', 'curry', 'olives', 'bouillon', 'vinaigre', 'moutarde', 'epices', 'chips', 'aperitif',
   'sauces', 'raviolis', 'poisson_conserve', 'poisson_fume', 'pate_pizza', 'puree_celeri'];
 // Ajoutés en version 26 : les produits déjà en stock sont reclassés une fois.
 const NOUVEAUX = ['confiture', 'miel', 'sauces', 'raviolis', 'fruits_sirop', 'poisson_conserve', 'poisson_fume', 'boeuf', 'abats', 'porc', 'viandes',
-  'fromage', 'pate_pizza', 'puree_celeri', 'cafe', 'chips'];
+  'fromage', 'pate_pizza', 'puree_celeri', 'cafe', 'chips', 'aperitif'];
 
 const REGIMES = {
   tout: 'Mange de tout', sans_porc: 'Sans porc', pescetarien: 'Pescétarien',
@@ -107,7 +107,9 @@ const INGREDIENTS = [
   ['olives', 'Olives', 'epicerie', 'g', ['olive']],
   ['bouillon', 'Bouillon', 'epicerie', 'pièce', ['bouillon', 'cube'], [], {}],
   ['cafe', 'Café', 'epicerie', 'g', ['cafe', 'cafe moulu', 'cafe en grain', 'capsule de cafe', 'dosette de cafe', 'expresso', 'espresso', 'nespresso']],
-  ['chips', 'Chips', 'epicerie', 'g', ['chips', 'chip', 'lay s', 'lays', 'pringles', 'tyrrells', 'doritos', 'nachos']],
+  ['chips', 'Chips', 'epicerie', 'g', ['chips', 'chip', 'lay s', 'lays', 'pringles', 'tyrrells', 'doritos', 'nachos'], [], { type: 'chips' }],
+  ['aperitif', 'Biscuits et graines apéritif', 'epicerie', 'g', ['biscuit aperitif', 'biscuit apero', 'melange aperitif', 'melange apero', 'cracker', 'bretzel', 'tuc', 'curly', 'monster munch', 'cacahuete', 'pistache', 'noix de cajou', 'gressin'], ['gluten', 'fruits_a_coque', 'arachide'],
+    { type: 'aperitif', vague: true, debut: ['aperitif', 'apero', 'biscuit aperitif', 'biscuit apero', 'cracker', 'bretzel', 'tuc', 'curly', 'monster munch', 'cacahuete', 'gressin'] }],
   // Options : type = groupe affiché dans le stock (sinon cat) ; lieu = place par défaut (reserve = cellier s'il existe, sinon placard) ;
   // entame = où va le produit une fois ouvert ; vague = famille large, « du quotidien » se retient alors par nom ; debut = reconnu en début de nom seulement.
   ['confiture', 'Confiture', 'epicerie', 'g', ['confiture', 'marmelade'], [], { lieu: 'reserve', vague: true }],
