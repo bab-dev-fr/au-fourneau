@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 21;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 22;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -162,7 +162,8 @@ const NIVEAUX = {
 const texteNiveau = s => NIVEAUX[s.niveau] ? `${NIVEAUX[s.niveau].icone} ${minus(NIVEAUX[s.niveau].nom)}` : '';
 const boutonsNiveau = s => `<p class="discret">Sans peser, dis où tu en es :</p>
   <div class="niveaux">${Object.entries(NIVEAUX).map(([k, n]) => `<button type="button" class="btn ${s.niveau === k ? 'actif' : ''}"
-    data-action="niveau" data-id="${s.id}" data-n="${k}">${n.icone} ${n.nom}</button>`).join('')}</div>`;
+    data-action="niveau" data-id="${s.id}" data-n="${k}">${n.icone} ${n.nom}</button>`).join('')}
+    <button type="button" class="btn" data-action="terminer" data-id="${s.id}">✅ Terminé</button></div>`;
 // n = clé de NIVEAUX, ou null pour revenir à « plein ». Renvoie true si ajouté aux courses.
 function poserNiveau(s, n) {
   const aQ = s.q != null && s.q !== '';
@@ -175,8 +176,9 @@ function poserNiveau(s, n) {
   s.niveau = n;
   return n === 'presque' && ajouterCourses(s.nom);
 }
+const dansCourses = nom => E.extras.some(x => !x.fait && norm(x.nom) === norm(nom));
 function ajouterCourses(nom) {
-  if (E.extras.some(x => !x.fait && norm(x.nom) === norm(nom))) return false;
+  if (dansCourses(nom)) return false;
   E.extras.push({ id: uid(), nom, fait: false });
   return true;
 }
@@ -1107,6 +1109,17 @@ async function retirerCode(code) {
       <span class="nom">${esc(s.nom)}</span><span class="pour">${esc(descStock(s))}</span></button>`).join('')}</div>
     <div class="barre"><button class="btn" data-action="fermer">Annuler</button></div>`);
 }
+function proposerFin(id) {
+  const s = E.stock.find(x => x.id === id);
+  if (!s) return;
+  const deja = dansCourses(s.nom);
+  ouvrir(`<h2>${esc(s.nom)} : terminé ?</h2>
+    <p class="discret">${deja ? 'Il est déjà sur ta liste de courses 🛒. Il va juste sortir des réserves.' : 'Il va sortir des réserves.'}</p>
+    <div class="grille">${deja ? '' : `<button class="btn principal" data-action="fini" data-id="${s.id}" data-racheter="1">🛒 Terminé, à racheter</button>`}
+      <button class="btn ${deja ? 'principal' : ''}" data-action="fini" data-id="${s.id}">✅ Terminé</button>
+      ${s.niveau ? `<button class="btn" data-action="plein" data-id="${s.id}">⚪ Non, il est plein</button>` : ''}
+      <button class="btn" data-action="fermer">Annuler</button></div>`);
+}
 function proposerRetrait(id, nb = 1, code = '') {
   const s = E.stock.find(x => x.id === id);
   if (!s) return;
@@ -1395,15 +1408,30 @@ const actions = {
     sauver(); fermer(); rendre();
     toast(`${s.nom} : ${minus(n.nom)}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
   },
-  // Dans la liste : chaque toucher passe au niveau suivant (plein → entamé → à moitié → presque fini → plein).
+  // Dans la liste : chaque toucher passe au niveau suivant (plein → entamé → à moitié → presque fini), puis « terminé ? ».
   jauge: el => {
     const s = E.stock.find(x => x.id === el.dataset.id);
     if (!s) return;
+    if (s.niveau === 'presque') return proposerFin(s.id);
     const ordre = [null, ...Object.keys(NIVEAUX)];
     const n = ordre[(ordre.indexOf(s.niveau ?? null) + 1) % ordre.length];
     const rachete = poserNiveau(s, n);
     sauver(); rendre();
     toast(`${s.nom} : ${n ? minus(NIVEAUX[n].nom) : 'plein'}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
+  },
+  terminer: el => proposerFin(el.dataset.id),
+  fini: el => {
+    const s = E.stock.find(x => x.id === el.dataset.id);
+    if (!s) { fermer(); return toast('Ce produit a déjà été retiré.'); }
+    E.stock = E.stock.filter(x => x !== s);
+    const rachete = el.dataset.racheter && ajouterCourses(s.nom);
+    sauver(); fermer(); rendre();
+    toast(`${s.nom} : terminé${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
+  },
+  plein: el => {
+    const s = E.stock.find(x => x.id === el.dataset.id);
+    if (s) { poserNiveau(s, null); sauver(); }
+    fermer(); rendre();
   },
   'quotidien-stock': el => {
     const s = E.stock.find(x => x.id === el.dataset.id);

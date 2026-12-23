@@ -41,6 +41,7 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   Barre de recherche : on tape le nom d'un produit utilisé et on le retire en un geste.
   Sans peser : la pastille au bout de chaque ligne change le niveau à chaque toucher (⚪ plein, 🟢 entamé,
   🟡 à moitié, 🔴 presque fini) ; « presque fini » l'ajoute à la liste de courses.
+  Toucher encore 🔴 (ou « ✅ Terminé » dans la fiche) sort le produit des réserves, avec ou sans rachat.
 - **Produits du quotidien** : jambon, yaourts, goûters… ne sont pas suivis dans les réserves (rien à noter quand on en mange).
   On les marque sur une ligne de ticket ou depuis le stock, l'appli s'en souvient (liste dans Foyer). Si un menu en a besoin,
   ils passent dans les courses et, à l'import du ticket, seule la quantité utile à la recette est gardée en stock.
