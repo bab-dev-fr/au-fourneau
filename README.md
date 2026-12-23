@@ -47,6 +47,7 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   ils passent dans les courses et, à l'import du ticket, seule la quantité utile à la recette est gardée en stock.
 - **Endroits de rangement** (Foyer) : chaque foyer crée les siens (cellier, congélateur de la grange…),
   avec un type (au frais, congélateur, ambiant) qui règle les dates. Partagés avec la famille.
+  L'épicerie va au placard par défaut ; dès qu'on range un produit ailleurs (hors congélateur), l'appli retient cet endroit pour les suivants.
 - **Tickets de caisse** : partager un ticket (PDF ou capture d'écran, par ex. depuis Mon E.Leclerc)
   vers l'appli installée sur Android, ou bouton « Importer un ticket ». L'IA lit le ticket,
   on vérifie la liste, et les produits entrent dans le stock (clé API nécessaire).
