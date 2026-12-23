@@ -39,7 +39,7 @@ const INGREDIENTS = [
   ['tortillas', 'Tortillas', 'feculent', 'pièce', ['tortilla', 'wrap', 'galette de ble'], ['gluten']],
   ['gnocchis', 'Gnocchis', 'feculent', 'g', ['gnocchi'], ['gluten'], { rayon: 'Crèmerie' }],
   ['nouilles', 'Nouilles', 'feculent', 'g', ['nouille', 'ramen', 'udon', 'soba', 'vermicelle'], ['gluten']],
-  ['pate_feuilletee', 'Pâte feuilletée', 'feculent', 'pièce', ['pate feuilletee', 'pate brisee', 'pate a tarte'], ['gluten', 'lactose'], { rayon: 'Crèmerie', lieu: 'frais' }],
+  ['pate_feuilletee', 'Pâte à tarte (feuilletée, brisée, sablée)', 'feculent', 'pièce', ['pate feuilletee', 'pate brisee', 'pate sablee', 'pate a tarte', 'pate filo', 'feuille de brick'], ['gluten', 'lactose'], { rayon: 'Crèmerie', lieu: 'frais' }],
   ['pate_pizza', 'Pâte à pizza', 'feculent', 'pièce', ['pate a pizza'], ['gluten'], { rayon: 'Crèmerie', lieu: 'frais' }],
 
   ['tomates', 'Tomates', 'legume', 'g', ['tomate', 'tomate cerise']],
