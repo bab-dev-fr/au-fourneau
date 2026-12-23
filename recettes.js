@@ -15,7 +15,11 @@ const ALLERGENES = {
 };
 // Produits transformés : leur composition change selon la marque, l'étiquette fait foi.
 const TRANSFORMES = ['pain', 'tortillas', 'gnocchis', 'nouilles', 'pate_feuilletee', 'lardons', 'jambon', 'chorizo', 'saucisses',
-  'tomates_concassees', 'lait_coco', 'pesto', 'sauce_soja', 'curry', 'olives', 'bouillon', 'vinaigre', 'moutarde', 'epices', 'chips'];
+  'tomates_concassees', 'lait_coco', 'pesto', 'sauce_soja', 'curry', 'olives', 'bouillon', 'vinaigre', 'moutarde', 'epices', 'chips',
+  'sauces', 'raviolis', 'poisson_conserve', 'poisson_fume', 'pate_pizza', 'puree_celeri'];
+// Ajoutés en version 26 : les produits déjà en stock sont reclassés une fois.
+const NOUVEAUX = ['confiture', 'miel', 'sauces', 'raviolis', 'fruits_sirop', 'poisson_conserve', 'poisson_fume', 'boeuf', 'abats', 'porc', 'viandes',
+  'fromage', 'pate_pizza', 'puree_celeri', 'cafe', 'chips'];
 
 const REGIMES = {
   tout: 'Mange de tout', sans_porc: 'Sans porc', pescetarien: 'Pescétarien',
@@ -33,7 +37,8 @@ const INGREDIENTS = [
   ['tortillas', 'Tortillas', 'feculent', 'pièce', ['tortilla', 'wrap', 'galette de ble'], ['gluten']],
   ['gnocchis', 'Gnocchis', 'feculent', 'g', ['gnocchi'], ['gluten'], { rayon: 'Crèmerie' }],
   ['nouilles', 'Nouilles', 'feculent', 'g', ['nouille', 'ramen', 'udon', 'soba', 'vermicelle'], ['gluten']],
-  ['pate_feuilletee', 'Pâte feuilletée', 'feculent', 'pièce', ['pate feuilletee', 'pate brisee', 'pate a tarte'], ['gluten', 'lactose'], { rayon: 'Crèmerie' }],
+  ['pate_feuilletee', 'Pâte feuilletée', 'feculent', 'pièce', ['pate feuilletee', 'pate brisee', 'pate a tarte'], ['gluten', 'lactose'], { rayon: 'Crèmerie', lieu: 'frais' }],
+  ['pate_pizza', 'Pâte à pizza', 'feculent', 'pièce', ['pate a pizza'], ['gluten'], { rayon: 'Crèmerie', lieu: 'frais' }],
 
   ['tomates', 'Tomates', 'legume', 'g', ['tomate', 'tomate cerise']],
   ['courgettes', 'Courgettes', 'legume', 'pièce', ['courgette']],
@@ -51,6 +56,7 @@ const INGREDIENTS = [
   ['poireaux', 'Poireaux', 'legume', 'pièce', ['poireau']],
   ['aubergine', 'Aubergine', 'legume', 'pièce', ['aubergine']],
   ['petits_pois', 'Petits pois', 'legume', 'g', ['petit pois'], [], { rayon: 'Surgelés' }],
+  ['puree_celeri', 'Purée de céleri', 'legume', 'g', ['puree de celeri', 'puree celeri'], ['celeri'], { rayon: 'Surgelés', lieu: 'congel' }],
   ['mais', 'Maïs', 'legume', 'g', ['mais doux', 'mais'], [], { rayon: 'Épicerie' }],
   ['citron', 'Citron', 'fruit', 'pièce', ['citron']],
   ['herbes', 'Herbes fraîches', 'legume', 'pièce', ['persil', 'basilic', 'coriandre', 'ciboulette', 'menthe', 'herbe fraiche']],
@@ -69,8 +75,15 @@ const INGREDIENTS = [
   ['chorizo', 'Chorizo', 'viande', 'g', ['chorizo'], [], { porc: true }],
   ['saucisses', 'Saucisses', 'viande', 'pièce', ['saucisse', 'chipolata', 'merguez', 'knack'], [], { porc: true }],
 
+  ['boeuf', 'Bœuf', 'viande', 'g', ['boeuf', 'steak de boeuf', 'viande a fondue', 'fondue bourguignonne', 'entrecote', 'bavette', 'bourguignon'], [], { vague: true }],
+  ['abats', 'Rognons et abats', 'viande', 'g', ['rognon', 'abat', 'foie de veau', 'foie de volaille', 'gesier'], [], { vague: true }],
+  ['porc', 'Porc', 'viande', 'g', ['porc', 'filet mignon'], [], { porc: true, vague: true }],
+  ['viandes', 'Autre viande (veau, agneau, canard…)', 'viande', 'g', ['viande', 'veau', 'agneau', 'canard', 'gigot', 'lapin'], [], { vague: true }],
+
   ['saumon', 'Saumon', 'poisson', 'g', ['saumon'], ['poisson']],
-  ['thon', 'Thon', 'poisson', 'g', ['thon'], ['poisson'], { rayon: 'Épicerie' }],
+  ['thon', 'Thon', 'poisson', 'g', ['thon'], ['poisson'], { rayon: 'Épicerie', type: 'epicerie', lieu: 'reserve' }],
+  ['poisson_conserve', 'Maquereaux, sardines en conserve', 'poisson', 'g', ['maquereau', 'sardine', 'anchois'], ['poisson'], { rayon: 'Épicerie', type: 'epicerie', lieu: 'reserve', vague: true }],
+  ['poisson_fume', 'Saumon ou truite fumés', 'poisson', 'g', ['saumon fume', 'truite fumee', 'truite fume'], ['poisson'], { lieu: 'frais', vague: true }],
   ['cabillaud', 'Poisson blanc', 'poisson', 'g', ['cabillaud', 'colin', 'merlu', 'lieu', 'poisson blanc', 'filet de poisson'], ['poisson'], { rayon: 'Surgelés' }],
   ['crevettes', 'Crevettes', 'poisson', 'g', ['crevette', 'gamba'], ['crustaces']],
 
@@ -82,30 +95,39 @@ const INGREDIENTS = [
   ['fromage_rape', 'Fromage râpé', 'fromage', 'g', ['fromage', 'fromage rape', 'emmental', 'gruyere', 'comte', 'cheddar', 'rape'], ['lactose']],
   ['mozzarella', 'Mozzarella', 'fromage', 'g', ['mozzarella', 'burrata'], ['lactose']],
   ['feta', 'Feta', 'fromage', 'g', ['feta'], ['lactose']],
+  ['fromage', 'Fromage à la coupe ou en portion', 'fromage', 'g', ['mimolette', 'brie', 'camembert', 'coulommiers', 'roquefort', 'raclette', 'reblochon', 'munster', 'saint nectaire', 'cantal', 'gouda', 'edam', 'tomme', 'morbier'], ['lactose'], { vague: true }],
   ['parmesan', 'Parmesan', 'fromage', 'g', ['parmesan', 'grana padano', 'parmigiano'], ['lactose']],
   ['chevre', 'Chèvre', 'fromage', 'g', ['chevre', 'fromage de chevre', 'buche de chevre'], ['lactose']],
 
-  ['tomates_concassees', 'Sauce tomate', 'epicerie', 'g', ['tomate concassee', 'coulis de tomate', 'passata', 'sauce tomate', 'puree de tomate', 'tomate pelee', 'pulpe de tomate']],
+  ['tomates_concassees', 'Sauce tomate', 'epicerie', 'g', ['tomate concassee', 'coulis de tomate', 'passata', 'sauce tomate', 'puree de tomate', 'tomate pelee', 'pulpe de tomate'], [], { lieu: 'reserve', entame: 'frais' }],
   ['lait_coco', 'Lait de coco', 'epicerie', 'ml', ['lait de coco', 'creme de coco']],
-  ['pesto', 'Pesto', 'epicerie', 'g', ['pesto'], ['lactose', 'fruits_a_coque']],
-  ['sauce_soja', 'Sauce soja', 'epicerie', 'ml', ['sauce soja', 'soja sale', 'tamari'], ['soja', 'gluten']],
+  ['pesto', 'Pesto', 'epicerie', 'g', ['pesto'], ['lactose', 'fruits_a_coque'], { lieu: 'reserve', entame: 'frais' }],
+  ['sauce_soja', 'Sauce soja', 'epicerie', 'ml', ['sauce soja', 'soja sale', 'tamari'], ['soja', 'gluten'], { lieu: 'reserve', entame: 'frais' }],
   ['curry', 'Curry', 'epicerie', 'g', ['curry', 'garam masala']],
   ['olives', 'Olives', 'epicerie', 'g', ['olive']],
   ['bouillon', 'Bouillon', 'epicerie', 'pièce', ['bouillon', 'cube'], [], {}],
   ['cafe', 'Café', 'epicerie', 'g', ['cafe', 'cafe moulu', 'cafe en grain', 'capsule de cafe', 'dosette de cafe', 'expresso', 'espresso', 'nespresso']],
   ['chips', 'Chips', 'epicerie', 'g', ['chips', 'chip', 'lay s', 'lays', 'pringles', 'tyrrells', 'doritos', 'nachos']],
+  // Options : type = groupe affiché dans le stock (sinon cat) ; lieu = place par défaut (reserve = cellier s'il existe, sinon placard) ;
+  // entame = où va le produit une fois ouvert ; vague = famille large, « du quotidien » se retient alors par nom ; debut = reconnu en début de nom seulement.
+  ['confiture', 'Confiture', 'epicerie', 'g', ['confiture', 'marmelade'], [], { lieu: 'reserve', vague: true }],
+  ['miel', 'Miel', 'epicerie', 'g', ['pot de miel', 'lune de miel'], [], { lieu: 'reserve', entame: 'placard', vague: true, debut: ['miel'] }],
+  ['sauces', 'Ketchup, mayonnaise et autres sauces', 'epicerie', 'g', ['ketchup', 'mayonnaise', 'vinaigrette', 'tabasco', 'sriracha'], [], { lieu: 'reserve', entame: 'frais', vague: true }],
+  ['raviolis', 'Raviolis en conserve', 'epicerie', 'g', ['ravioli'], ['gluten'], { lieu: 'reserve', vague: true }],
+  ['fruits_sirop', 'Fruits au sirop', 'epicerie', 'g', ['au sirop', 'doux du verger'], [], { lieu: 'reserve', vague: true }],
   ['noix', 'Noix / amandes', 'epicerie', 'g', ['noix', 'amande', 'noisette', 'cajou', 'pistache'], ['fruits_a_coque']],
 
   ['sel', 'Sel', 'basique', 'g', ['sel']],
   ['poivre', 'Poivre', 'basique', 'g', ['poivre']],
   ['huile', 'Huile', 'basique', 'ml', ['huile', 'huile d olive', 'huile de tournesol']],
   ['vinaigre', 'Vinaigre', 'basique', 'ml', ['vinaigre', 'balsamique']],
-  ['moutarde', 'Moutarde', 'basique', 'g', ['moutarde'], ['moutarde']],
+  ['moutarde', 'Moutarde', 'basique', 'g', ['moutarde'], ['moutarde'], { lieu: 'reserve', entame: 'frais' }],
   ['sucre', 'Sucre', 'basique', 'g', ['sucre']],
   ['farine', 'Farine', 'basique', 'g', ['farine'], ['gluten']],
   ['epices', 'Épices', 'basique', 'g', ['epice', 'paprika', 'cumin', 'herbe de provence', 'piment']],
 ].map(([id, nom, cat, unite, mots = [], allergenes = [], opt = {}]) => ({
   id, nom, cat, unite, mots, allergenes, porc: !!opt.porc, rayon: opt.rayon || RAYONS[cat], transforme: TRANSFORMES.includes(id),
+  type: opt.type || cat, lieu: opt.lieu, entame: opt.entame, vague: !!opt.vague, debut: opt.debut || [],
 }));
 
 // Registres des menus. Léger : soupes, salades, légumes et poissons (un style de plat, pas une promesse nutritionnelle).

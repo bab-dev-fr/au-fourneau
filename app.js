@@ -4,13 +4,13 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 25;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 26;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
 const recette = id => RECETTE[id] || E.recettes.find(r => r.id === id);
 const toutesRecettes = () => [...RECETTES, ...E.recettes];
-INGREDIENTS.forEach(i => { i._mots = [i.nom, ...i.mots].map(norm); });
+INGREDIENTS.forEach(i => { i._mots = (i.debut.length ? i.mots : [i.nom, ...i.mots]).map(norm); });
 
 const defaut = () => ({
   personnes: [], stock: [], menu: null, coches: {}, extras: [], recettes: [],
@@ -71,7 +71,7 @@ const sync = syncDisponible() ? creerSync({
   appliquer: appliquerDistant,
   connue: cle => ['menu', 'coches', 'reglages'].includes(cle) || cle.split(':')[0] in COLLECTIONS,
   version: Object.keys(COLLECTIONS).join(','),
-  surEtat: e => { const avant = etatSync; etatSync = e; if (avant !== e && onglet === 'foyer') rendreSiPossible(); },
+  surEtat: e => { const avant = etatSync; etatSync = e; if (avant !== e && onglet === 'foyer') rendreSiPossible(); if (e === 'ok') classerNouveaux(); },
 }) : null;
 
 /* ---------- Utilitaires ---------- */
@@ -82,13 +82,17 @@ function norm(s) {
     .map(w => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 }
 // Expressions trompeuses retirées avant la détection (« pâte à tartiner » n'est pas des pâtes…)
-const FAUX_AMIS = ['pate a tartiner', 'pate de fruit', 'pate d amande', 'pate a pizza', 'creme dessert', 'creme glacee', 'lait de toilette', 'gateau', 'filtre a cafe', 'filtres a cafe'];
+const FAUX_AMIS = ['pate a tartiner', 'pate de fruit', 'pate d amande', 'creme dessert', 'creme glacee', 'lait de toilette', 'gateau', 'filtre a cafe', 'filtres a cafe'];
 // « Chips saveur poulet » : le parfum ne compte pas, ce sont des chips.
-const AVANT_TOUT = ['chips'];
+// De même « maquereaux sauce tomate » ou « raviolis au bœuf ».
+const AVANT_TOUT = ['chips', 'raviolis', 'poisson_conserve'];
+const SAUCES = ['tomates_concassees', 'sauce_soja', 'pesto'];   // les autres « sauce … » vont dans « sauces »
 function detecter(texte) {
   let t = ' ' + norm(texte) + ' ';
   for (const f of FAUX_AMIS) t = t.split(' ' + norm(f) + ' ').join(' ');
   for (const id of AVANT_TOUT) if (ING[id]._mots.some(m => t.includes(' ' + m + ' '))) return id;
+  for (const i of INGREDIENTS) if (i.debut.some(m => t.startsWith(' ' + m + ' '))) return i.id;
+  if (t.startsWith(' sauce ')) return SAUCES.find(id => ING[id]._mots.some(m => t.includes(' ' + m + ' '))) || 'sauces';
   let best = null, len = 0;
   for (const i of INGREDIENTS) for (const m of i._mots) {
     if (m.length > len && t.includes(' ' + m + ' ')) { best = i.id; len = m.length; }
@@ -152,7 +156,8 @@ function badgePeremption(date, lieu) {
 
 /* ---------- Produits du quotidien (non suivis) et niveaux ---------- */
 // Ce qu'on mange au fil des jours (jambon, yaourts…) n'entre pas dans les réserves : l'appli s'en souvient.
-const cleQuotidien = (ing, nom) => ing ? `i:${ing}` : `n:${norm(nom)}`;
+const cleQuotidien = (ing, nom) => ing && !ING[ing]?.vague ? `i:${ing}` : `n:${norm(nom)}`;
+const clePlace = (ing, nom) => ing ? `i:${ing}` : `n:${norm(nom)}`;
 const estQuotidien = cle => E.reglages.quotidien.some(q => q.cle === cle);
 function retenirQuotidien(cle, nom) { if (!estQuotidien(cle)) E.reglages.quotidien.push({ cle, nom }); }
 function oublierQuotidien(cle) { E.reglages.quotidien = E.reglages.quotidien.filter(q => q.cle !== cle); }
@@ -168,7 +173,24 @@ const boutonsNiveau = s => `<p class="discret">Sans peser, dis où tu en es :</p
     data-action="niveau" data-id="${s.id}" data-n="${k}">${n.icone} ${n.nom}</button>`).join('')}
     <button type="button" class="btn" data-action="terminer" data-id="${s.id}">✅ Terminé</button></div>`;
 // n = clé de NIVEAUX, ou null pour revenir à « plein ». Renvoie true si ajouté aux courses.
+// Sauces au frigo, miel au placard une fois ouverts : noteRangement dit où le produit est passé.
+let noteRangement = '';
 function poserNiveau(s, n) {
+  const entame = ING[s.ing]?.entame;
+  noteRangement = '';
+  if (n && !s.niveau && entame) {
+    // Plusieurs pots : on n'en ouvre qu'un, les autres restent où ils sont.
+    if (s.u === 'pièce' && s.q >= 2) {
+      const ouvert = { ...s, id: uid(), q: 1 };
+      s.q = Math.round((s.q - 1) * 100) / 100;
+      E.stock.push(ouvert); s = ouvert;
+    }
+    const cible = lieuDeType(entame);
+    if (cible && cible !== s.lieu && (!lieuDe(s.lieu) || lieuDe(s.lieu).type === 'ambiant')) {
+      s.lieuInit = s.lieu || ''; s.lieu = cible; noteRangement = ` · rangé : ${nomLieu(cible)}`;
+    }
+  }
+  if (!n && s.lieuInit != null) { s.lieu = s.lieuInit || undefined; delete s.lieuInit; }
   const aQ = s.q != null && s.q !== '';
   if (!n) {
     if (aQ && s.qInit != null) s.q = s.qInit;
@@ -177,7 +199,8 @@ function poserNiveau(s, n) {
   }
   if (aQ) { s.qInit ??= +s.q; s.q = Math.round(s.qInit * NIVEAUX[n].part * 100) / 100; }
   s.niveau = n;
-  return n === 'presque' && ajouterCourses(s.nom);
+  const encore = entame && E.stock.some(x => x !== s && !x.niveau && norm(x.nom) === norm(s.nom));   // un autre pot attend
+  return n === 'presque' && !encore && ajouterCourses(s.nom);
 }
 const dansCourses = nom => E.extras.some(x => !x.fait && norm(x.nom) === norm(nom));
 function ajouterCourses(nom) {
@@ -225,30 +248,48 @@ function deduire(lignes) {
 }
 // Sans endroit choisi : là où le foyer range ce produit d'habitude ; sinon l'épicerie va au placard
 // (à défaut, au premier endroit à température ambiante).
+// Viande : jamais de place d'office, on demande (frigo ou congélateur) ; sauf si le nom dit « surgelé ».
 function lieuParDefaut(ing, nom) {
-  const cle = cleQuotidien(ing, nom), habitude = E.reglages.places?.[cle];
+  const i = ING[ing], n = ` ${norm(nom)} `, dit = (...mots) => mots.some(m => n.includes(` ${m} `));
+  if (dit('surgele', 'surgelee', 'congele', 'congelee')) return lieuDeType('congel');
+  if (i?.cat === 'viande') return undefined;
+  const habitude = E.reglages.places?.[clePlace(ing, nom)];
   if (lieuDe(habitude)) return habitude;
-  if (ING[ing]?.cat !== 'epicerie') return undefined;
-  const secs = E.lieux.filter(l => l.type === 'ambiant');
-  const placard = (secs.find(l => norm(l.nom).includes('placard')) || secs[0])?.id;
-  return E.stock.find(s => s.ing === ing && s.lieu !== placard && lieuDe(s.lieu) && !estCongel(s.lieu))?.lieu || placard;
+  if (dit('frai', 'fraiche')) return lieuDeType('frais');
+  const type = i?.lieu || (i?.type === 'epicerie' ? 'placard' : i?.cat === 'fromage' ? 'frais' : null);
+  if (!type) return undefined;
+  const defaut = lieuDeType(type);
+  if (i.type !== 'epicerie') return defaut;
+  return E.stock.find(s => s.ing === ing && !s.niveau && s.lieu !== defaut && lieuDe(s.lieu)?.type === 'ambiant')?.lieu || defaut;
+}
+// frais, congel, placard, ou reserve (le cellier s'il existe, sinon le placard).
+function lieuDeType(type) {
+  if (type === 'frais' || type === 'congel') return E.lieux.find(l => l.type === type)?.id;
+  const secs = E.lieux.filter(l => l.type === 'ambiant'), nomme = mot => secs.find(l => norm(l.nom).includes(mot));
+  return ((type === 'reserve' && nomme('cellier')) || nomme('placard') || secs[0])?.id;
 }
 // Appelé quand on choisit soi-même un endroit. Le congélateur n'est pas une habitude : on congèle au cas par cas.
 function retenirPlace(s) {
-  if (lieuDe(s.lieu) && !estCongel(s.lieu)) (E.reglages.places ||= {})[cleQuotidien(s.ing, s.nom)] = s.lieu;
+  if (s.niveau || ING[s.ing]?.cat === 'viande') return;   // un pot ouvert n'est pas à sa place habituelle
+  if (lieuDe(s.lieu) && !estCongel(s.lieu)) (E.reglages.places ||= {})[clePlace(s.ing, s.nom)] = s.lieu;
 }
-// Café et chips n'étaient pas reconnus au début : on classe ceux qui sont déjà notés.
+// Produits reconnus depuis peu : on reclasse une seule fois ce qui est déjà en stock (ensuite, les choix faits à la main restent).
+const CLASSEMENT = 26;
 function classerNouveaux() {
+  try {
+    if (+localStorage.getItem('au-fourneau-classement') >= CLASSEMENT) return;
+    localStorage.setItem('au-fourneau-classement', CLASSEMENT);   // propre à ce téléphone, jamais partagé
+  } catch { return; }
   let n = 0;
   for (const s of E.stock) {
     const id = detecter(s.nom);
-    if ((id === 'cafe' && !s.ing) || (id === 'chips' && s.ing !== 'chips')) { s.ing = id; s.lieu ||= lieuParDefaut(id); n++; }
+    if (!s.pourMenus && NOUVEAUX.includes(id) && s.ing !== id) { s.ing = id; s.lieu ||= lieuParDefaut(id, s.nom); n++; }
   }
   for (const q of E.reglages.quotidien || []) {
     const id = q.cle.startsWith('n:') && detecter(q.nom);
     if (id === 'cafe' || id === 'chips') { q.cle = `i:${id}`; n++; }
   }
-  if (n) sauver();
+  if (n) { sauver(); rendreSiPossible(); }
 }
 function analyserSaisie(texte) {
   return texte.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).map(s => {
@@ -323,7 +364,7 @@ function appreciation(id) {
 /* Registres : ils se cumulent (léger + rapide = léger et rapide). */
 const RAPIDE = 20;
 // Un ingrédient non reconnu peut être de la viande : dans le doute, la recette n'est pas dite végétarienne.
-const vegetarienne = r => [...r.ing.map(x => x.i), ...(r.placard || []).filter(p => ING[p])].every(i => !['viande', 'poisson'].includes(ING[i]?.cat))
+const vegetarienne = r => !r.ing.some(x => x.i === 'raviolis') && [...r.ing.map(x => x.i), ...(r.placard || []).filter(p => ING[p])].every(i => !['viande', 'poisson'].includes(ING[i]?.cat))
   && (r.autres || []).every(a => { const id = detecter(a.nom); return id && !['viande', 'poisson'].includes(ING[id].cat); });
 // Repas complet : une protéine, un vrai légume (pas seulement oignon ou ail) et un féculent.
 const EQUILIBRE_MAX = 45;
@@ -726,7 +767,7 @@ function groupesStock(items) {
   if (triStock === 'date') return [[null, null, items]];
   const ordre = triStock === 'type' ? Object.keys(TYPES) : E.lieux.map(l => l.id);
   const noms = triStock === 'type' ? TYPES : Object.fromEntries(E.lieux.map(l => [l.id, esc(nomLieu(l.id))]));
-  const cleDe = s => triStock === 'type' ? (ING[s.ing]?.cat || '') : (s.lieu || '');
+  const cleDe = s => triStock === 'type' ? (ING[s.ing]?.type || '') : (s.lieu || '');
   const groupes = new Map([...ordre, ''].map(k => [k, []]));
   items.forEach(s => (groupes.get(cleDe(s)) || groupes.get('')).push(s));
   return [...groupes].filter(([, l]) => l.length)
@@ -1140,6 +1181,18 @@ async function retirerCode(code) {
       <span class="nom">${esc(s.nom)}</span><span class="pour">${esc(descStock(s))}</span></button>`).join('')}</div>
     <div class="barre"><button class="btn" data-action="fermer">Annuler</button></div>`);
 }
+// La viande va au frigo ou au congélateur selon les jours : on demande à chaque fois.
+function demanderViandes(items) {
+  const viandes = items.filter(s => ING[s.ing]?.cat === 'viande' && !lieuDe(s.lieu) && E.stock.includes(s));
+  const lieux = E.lieux.filter(l => l.type === 'frais' || l.type === 'congel');
+  if (!viandes.length || !lieux.length) return;
+  const frigo = lieuDeType('frais');
+  ouvrir(`<h2>🥩 Où ranges-tu la viande ?</h2><form data-form="ranger-viandes" class="grille">
+    ${viandes.map(s => `<fieldset><legend>${esc(s.nom)}</legend>${lieux.map(l => `<label class="case"><input type="radio" name="l-${s.id}" value="${l.id}"
+      ${l.id === frigo && ['jambon', 'lardons', 'chorizo'].includes(s.ing) ? 'checked' : ''}> ${esc(nomLieu(l.id))}</label>`).join('')}</fieldset>`).join('')}
+    <p class="discret">Au congélateur, la date est estimée à ${MOIS_CONGEL} mois à partir d'aujourd'hui.</p>
+    <div class="barre"><button type="button" class="btn" data-action="fermer">Plus tard</button><button class="btn principal">Ranger</button></div></form>`);
+}
 function proposerFin(id) {
   const s = E.stock.find(x => x.id === id);
   if (!s) return;
@@ -1260,7 +1313,7 @@ function afficherTicket() {
   const nbAlim = produits.filter(p => p.alimentaire !== false).length;
   const manques = Object.fromEntries(listeCourses().achats.filter(a => a.q).map(a => [a.id, a.q]));
   const lignes = produits.map((p, i) => {
-    const ing = ING[p.ingredient] ? p.ingredient : detecter(p.nom);
+    const lu = detecter(p.nom), ing = ING[p.ingredient] && !NOUVEAUX.includes(lu) ? p.ingredient : lu;
     const u = unites.includes(p.unite) ? p.unite : (ing ? ING[ing].unite : 'pièce');
     const quot = !photos && p.alimentaire !== false && estQuotidien(cleQuotidien(ing, p.nom || p.libelle));
     const quotHtml = photos ? '' : `<label class="case quot"><input type="checkbox" name="quot-${i}" ${quot ? 'checked' : ''}>
@@ -1376,6 +1429,7 @@ const actions = {
     }
     E.extras = E.extras.filter(x => !x.fait); E.coches = {};
     sauver(); rendre(); toast(`${n} article${n > 1 ? 's' : ''} rangé${n > 1 ? 's' : ''} dans le stock`);
+    demanderViandes(E.stock.slice(-n || E.stock.length));
   },
   partager: async () => {
     const t = texteListe();
@@ -1437,7 +1491,7 @@ const actions = {
     if (!s || !n) return;
     const rachete = poserNiveau(s, el.dataset.n);
     sauver(); fermer(); rendre();
-    toast(`${s.nom} : ${minus(n.nom)}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
+    toast(`${s.nom} : ${minus(n.nom)}${noteRangement}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
   },
   // Dans la liste : chaque toucher passe au niveau suivant (plein → entamé → à moitié → presque fini), puis « terminé ? ».
   jauge: el => {
@@ -1448,7 +1502,7 @@ const actions = {
     const n = ordre[(ordre.indexOf(s.niveau ?? null) + 1) % ordre.length];
     const rachete = poserNiveau(s, n);
     sauver(); rendre();
-    toast(`${s.nom} : ${n ? minus(NIVEAUX[n].nom) : 'plein'}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
+    toast(`${s.nom} : ${n ? minus(NIVEAUX[n].nom) : 'plein'}${noteRangement}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
   },
   terminer: el => proposerFin(el.dataset.id),
   fini: el => {
@@ -1629,7 +1683,18 @@ document.addEventListener('submit', e => {
   if (!type) return;
   e.preventDefault();
   const f = new FormData(form);
-  if (type === 'nos-jours') {
+  if (type === 'ranger-viandes') {
+    let n = 0;
+    for (const s of E.stock) {
+      const l = f.get(`l-${s.id}`);
+      if (!l) continue;
+      if (estCongel(l)) s.peremption = plusMois('', MOIS_CONGEL);
+      s.lieu = l; n++;
+    }
+    if (n) sauver();
+    fermer(); rendre();
+    if (n) toast(`${n} produit${n > 1 ? 's' : ''} rangé${n > 1 ? 's' : ''}`);
+  } else if (type === 'nos-jours') {
     const auj = aujourdhui(), debut = E.menu?.jours[0]?.date || auj, hors = {};
     for (const [d, h] of Object.entries(E.reglages.hors || {})) if ((d >= debut && d < auj) || d > form.dataset.fin) hors[d] = h;
     for (let d = auj; d <= form.dataset.fin; d = jourPlus(d, 1)) {
@@ -1650,17 +1715,18 @@ document.addEventListener('submit', e => {
     if (nom) { E.extras.push({ id: uid(), nom, fait: false }); sauver(); rendre(); }
   } else if (type === 'rapide') {
     const items = analyserSaisie(f.get('texte'));
-    E.stock.push(...items); sauver(); rendre();
+    E.stock.push(...items); sauver(); rendre(); demanderViandes(items);
     const inconnus = items.filter(i => !i.ing).length;
     toast(`${items.length} ajouté${items.length > 1 ? 's' : ''}${inconnus ? ` (${inconnus} non reconnu${inconnus > 1 ? 's' : ''} : touche pour préciser)` : ''}`);
   } else if (type === 'stock') {
     const data = { nom: f.get('nom').trim(), ing: f.get('ing') || null, q: f.get('q') === '' ? null : +f.get('q'), u: f.get('u'), peremption: f.get('peremption'), lieu: f.get('lieu') || (form.dataset.id ? undefined : lieuParDefaut(f.get('ing'), f.get('nom'))), code: f.get('code') || undefined };
     const id = form.dataset.id;
     const existant = id && E.stock.find(x => x.id === id);   // peut avoir été supprimé entre-temps sur un autre téléphone
-    if (f.get('lieu') && f.get('lieu') !== existant?.lieu) retenirPlace(data);
+    if (f.get('lieu') && f.get('lieu') !== existant?.lieu) retenirPlace({ ...data, niveau: existant?.niveau });
     if (existant && data.q !== (existant.q ?? null)) { data.niveau = undefined; data.qInit = undefined; }   // quantité saisie : elle remplace le niveau
     if (existant) Object.assign(existant, data); else E.stock.push({ id: id || uid(), ...data });
     sauver(); fermer(); rendre();
+    if (!existant) demanderViandes(E.stock.slice(-1));
   } else if (type === 'personne') {
     const coupe = s => s.split(',').map(x => x.trim()).filter(Boolean);
     const data = { nom: f.get('nom').trim(), regime: f.get('regime'), allergies: f.getAll('allergie'), aime: coupe(f.get('aime')), naimePas: coupe(f.get('naimePas')) };
@@ -1673,6 +1739,7 @@ document.addEventListener('submit', e => {
     // Ce qui manque pour les menus : pour un produit du quotidien, on garde seulement cette part.
     const manques = Object.fromEntries(listeCourses().achats.filter(a => a.q).map(a => [a.id, a.q]));
     let nStock = 0, nQuot = 0, nMenus = 0;
+    const ajoutes = [];
     for (const i of garder) {
       const q = f.get(`q-${i}`), nom = f.get(`nom-${i}`).trim() || 'Produit', ing = f.get(`ing-${i}`) || null;
       const item = { id: uid(), nom, ing, q: q === '' ? null : +q, u: f.get(`u-${i}`), peremption: f.get(`e-${i}`) || '', lieu: f.get('lieu') || lieuParDefaut(ing, nom) };
@@ -1688,12 +1755,13 @@ document.addEventListener('submit', e => {
         continue;
       }
       if (form.dataset.quot) oublierQuotidien(cle);
-      E.stock.push(item); nStock++;
+      E.stock.push(item); ajoutes.push(item); nStock++;
     }
     ticketLu = null; sauver(); fermer(); onglet = 'stock'; rendre();
     toast([`${nStock} produit${nStock > 1 ? 's' : ''} ajouté${nStock > 1 ? 's' : ''} au stock`,
       nQuot ? `${nQuot} du quotidien non suivi${nQuot > 1 ? 's' : ''}` : '',
       nMenus ? `${nMenus} gardé${nMenus > 1 ? 's' : ''} pour les menus` : ''].filter(Boolean).join(' · '));
+    demanderViandes(ajoutes);
   } else if (type === 'recette') {
     const portions = Math.max(1, +f.get('portions') || 1);
     const ing = [], autres = [];
@@ -1759,8 +1827,8 @@ function toast(msg) {
 }
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
-classerNouveaux();
 rendre();
+if (!sync?.foyer()) classerNouveaux();   // en foyer partagé : après réception, pour ne rien écraser (voir surEtat)
 partageRecu();
 if (sync) {
   const invitation = new URLSearchParams(location.search).get('foyer');
