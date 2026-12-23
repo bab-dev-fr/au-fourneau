@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 35;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 36;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -13,7 +13,7 @@ const toutesRecettes = () => [...RECETTES, ...E.recettes];
 INGREDIENTS.forEach(i => { i.debut = i.debut.map(norm); i._mots = (i.debut.length ? i.mots : [i.nom, ...i.mots]).map(norm); });
 
 const defaut = () => ({
-  personnes: [], stock: [], menu: null, coches: {}, extras: [], recettes: [],
+  personnes: [], stock: [], menu: null, coches: {}, extras: [], recettes: [], menusGardes: [],
   lieux: [{ id: 'frigo', nom: 'Frigo', type: 'frais' }, { id: 'congelateur', nom: 'Congélateur', type: 'congel' },
     { id: 'placard', nom: 'Placard', type: 'ambiant' }],
   reglages: { jours: 7, repas: ['soir'], tempsMax: 30, couverts: 0, cleApi: '', quotidien: [], hors: {}, places: {} },
@@ -40,7 +40,7 @@ function sauver() {
 }
 
 /* ---------- Partage familial ---------- */
-const COLLECTIONS = { stock: 'stock', personne: 'personnes', extra: 'extras', lieu: 'lieux', recette: 'recettes' };
+const COLLECTIONS = { stock: 'stock', personne: 'personnes', extra: 'extras', lieu: 'lieux', recette: 'recettes', menuGarde: 'menusGardes' };
 function elementsPartages() {
   const o = {};
   for (const [type, col] of Object.entries(COLLECTIONS)) for (const x of E[col]) o[`${type}:${x.id}`] = x;
@@ -457,6 +457,56 @@ function jourPlus(date, n) {
 }
 const nomJour = (date, weekday = 'long') => new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday, day: 'numeric', month: 'short' });
 // Replace les plats à venir, dans le même ordre, sur les repas pris à la maison. Les plats cuisinés ne bougent pas.
+/* Menus gardés : l'ancien menu est mis de côté avant d'être remplacé ; on peut aussi en garder un sous un nom. */
+const MAX_AUTO = 5;
+const copie = x => JSON.parse(JSON.stringify(x));
+const platsMenu = menu => (menu?.jours || []).flatMap(j => MOMENTS.filter(m => j.repas[m]).map(m => j.repas[m]));
+const parQuand = (a, b) => b.quand.localeCompare(a.quand);
+function garderMenu(nom = '') {
+  if (!platsMenu(E.menu).length) return null;
+  const memes = JSON.stringify(E.menu.jours);
+  const deja = E.menusGardes.find(g => !!g.nom === !!nom && JSON.stringify(g.menu.jours) === memes);
+  const g = deja || { id: uid() };
+  Object.assign(g, { quand: new Date().toISOString(), menu: copie(E.menu), coches: copie(E.coches) });
+  if (nom) g.nom = nom;
+  if (!deja) E.menusGardes.push(g);
+  const trop = E.menusGardes.filter(x => !x.nom).sort(parQuand).slice(MAX_AUTO);
+  E.menusGardes = E.menusGardes.filter(x => !trop.includes(x));
+  return g;
+}
+function remettreMenu(id) {
+  const g = E.menusGardes.find(x => x.id === id);
+  if (!g) return false;
+  garderMenu();   // le menu actuel est gardé à son tour : on peut revenir en arrière
+  E.menu = copie(g.menu); E.coches = copie(g.coches || {});
+  const auj = aujourdhui();
+  if (E.menu.jours.at(-1).date < auj) {   // semaine passée : on la refait à partir d'aujourd'hui
+    E.menu.jours = E.menu.jours.filter(j => Object.keys(j.repas).length).map((j, k) => ({ date: jourPlus(auj, k), repas: j.repas, cuisine: {} }));
+    E.coches = {};
+  }
+  replacerPlats();
+  if (!g.nom) E.menusGardes = E.menusGardes.filter(x => x.id !== id);   // il redevient le menu en cours
+  return true;
+}
+const menuDavant = () => E.menusGardes.filter(g => !g.nom && Date.now() - new Date(g.quand) < 7 * 864e5).sort(parQuand)[0];
+function voirMenusGardes() {
+  const carte = g => {
+    const plats = platsMenu(g.menu).map(i => recette(i)?.nom).filter(Boolean), d = new Date(g.quand);
+    const quand = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return `<section class="carte"><h3>${g.nom ? '⭐ ' + esc(g.nom) : 'Remplacé ' + quand}</h3>
+      <p class="discret">${plats.length} plat${plats.length > 1 ? 's' : ''} : ${esc(plats.join(', '))}</p>
+      <div class="barre"><button class="btn principal" data-action="remettre-menu" data-id="${g.id}">↩️ Remettre</button>
+      <button class="btn" data-action="suppr-menu" data-id="${g.id}">Supprimer</button></div></section>`;
+  };
+  const noms = E.menusGardes.filter(g => g.nom).sort(parQuand), autos = E.menusGardes.filter(g => !g.nom).sort(parQuand);
+  ouvrir(`<h2>🗂️ Menus gardés</h2>
+    ${platsMenu(E.menu).length ? `<form data-form="garder-menu" class="ligne"><input name="nom" placeholder="Nom du menu en cours" aria-label="Nom du menu en cours" autocomplete="off" maxlength="60">
+      <button class="btn principal">💾 Garder</button></form>` : ''}
+    ${noms.map(carte).join('')}
+    ${autos.length ? `<h3>Gardés tout seuls</h3><p class="discret">Les ${MAX_AUTO} derniers menus remplacés.</p>${autos.map(carte).join('')}` : ''}
+    ${noms.length || autos.length ? '' : '<p class="discret">Aucun pour l\'instant. Quand tu recomposes, l\'ancien menu est gardé ici tout seul.</p>'}
+    <div class="barre"><button class="btn" data-action="fermer">Fermer</button></div>`);
+}
 function replacerPlats() {
   const jours = E.menu?.jours, auj = aujourdhui();
   if (!jours?.length || jours.at(-1).date < auj) return;
@@ -499,6 +549,7 @@ function genererMenu(options = optionsMenu()) {
     }
     jours.push({ date, repas, cuisine: {} });
   }
+  garderMenu();
   E.menu = { jours, options }; E.coches = {};
   sauver(); fermer(); rendre();
   toast(`Menus prêts !${finis ? ` ${finis} reste${finis > 1 ? 's' : ''} fini${finis > 1 ? 's' : ''} dans la semaine ♻️.` : ''} La liste de courses est à jour.`);
@@ -717,6 +768,7 @@ function vueMenus() {
     return `${intro}<div class="vide"><p>Aucun menu pour l'instant.</p>
       <button class="btn principal" data-action="generer">Composer les menus</button>
       <button class="btn" data-action="nos-jours">📅 Nos jours à la maison</button>
+      ${E.menusGardes.length ? '<button class="btn" data-action="menus-gardes">🗂️ Menus gardés</button>' : ''}
       <p class="discret">${E.reglages.jours} jours · ${E.reglages.repas.join(' et ')} · ${E.reglages.tempsMax} min max · ${nbCouverts()} couverts</p></div>`;
   }
   const jours = E.menu.jours.map((j, ji) => {
@@ -742,7 +794,9 @@ function vueMenus() {
   const o = optionsMenu();
   return `${intro}<div class="barre"><button class="btn" data-action="generer">🎲 Recomposer</button>
     <button class="btn" data-action="onglet" data-o="courses">🛒 Voir la liste</button></div>
-    <div class="barre"><button class="btn" data-action="nos-jours">📅 Nos jours à la maison</button></div>
+    <div class="barre"><button class="btn" data-action="nos-jours">📅 Nos jours à la maison</button>
+    <button class="btn" data-action="menus-gardes">🗂️ Menus gardés</button></div>
+    ${menuDavant() ? '<p><button class="lien" data-action="menu-davant">↩️ Revenir au menu d\'avant</button></p>' : ''}
     <p class="discret">${[o.placards ? '🏠 Avec mes placards' : '✨ Sans tenir compte des placards', ...nomsRegistres(o.registres)].join(' · ')}</p>${jours}`;
 }
 
@@ -992,6 +1046,9 @@ function vueFoyer() {
       ${R.quotidien.length ? `<div class="puces">${[...R.quotidien].sort((a, b) => a.nom.localeCompare(b.nom)).map(q => `<span class="puce">${esc(q.nom)}
         <button type="button" class="icone" aria-label="Suivre à nouveau ${esc(q.nom)}" data-action="oublier-quotidien" data-cle="${esc(q.cle)}">✕</button></span>`).join('')}</div>`
         : '<p class="discret">Aucun pour l\'instant : coche « Du quotidien » sur une ligne de ticket, ou depuis un produit du stock.</p>'}</section>
+    <section class="carte"><h2>🗂️ Menus gardés</h2>
+      <p class="discret">Pour remettre un ancien menu, ou garder celui en cours sous un nom.</p>
+      <button class="btn" data-action="menus-gardes">Voir les menus gardés</button></section>
     <section class="carte"><h2>Réglages des menus</h2>
       <form data-form="reglages" class="grille">
         <label>Nombre de jours <select name="jours">${[3, 4, 5, 7, 10, 14].map(n => `<option ${n === R.jours ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -1071,7 +1128,7 @@ function composerMenus() {
     <fieldset><legend>Style de repas (rien de coché : tous)</legend>
       ${Object.entries(REGISTRES).map(([k, g]) => `<label class="case"><input type="checkbox" name="registre" value="${k}" ${o.registres.includes(k) ? 'checked' : ''}> <span>${g.nom} <span class="discret">${g.aide}</span></span></label>`).join('')}</fieldset>
     <p id="nb-composer" class="discret" aria-live="polite">${texteComposer(o)}</p>
-    ${E.menu ? '<p class="discret">Les menus actuels seront remplacés.</p>' : ''}
+    ${E.menu ? '<p class="discret">Le menu actuel sera gardé dans 🗂️ Menus gardés : tu pourras le remettre.</p>' : ''}
     <div class="barre"><button type="button" class="btn" data-action="fermer">Annuler</button><button class="btn principal">Composer</button></div></form>`);
 }
 /* ---------- Jours à la maison ---------- */
@@ -1563,6 +1620,20 @@ const actions = {
     sauver(); rendre();
     toast(`${s.nom} : ${n ? minus(NIVEAUX[n].nom) : 'plein'}${noteRangement}${rachete ? ' · ajouté à la liste de courses 🛒' : ''}`);
   },
+  'menus-gardes': () => voirMenusGardes(),
+  'menu-davant': () => {
+    const g = menuDavant();
+    if (g && remettreMenu(g.id)) { sauver(); rendre(); toast('Menu d\'avant remis'); }
+  },
+  'remettre-menu': el => {
+    if (!remettreMenu(el.dataset.id)) { fermer(); return toast('Ce menu a déjà été retiré.'); }
+    sauver(); fermer(); onglet = 'menus'; rendre(); scrollTo(0, 0); toast('Menu remis');
+  },
+  'suppr-menu': el => {
+    if (!confirm('Supprimer ce menu gardé ? On ne pourra plus le remettre.')) return;
+    E.menusGardes = E.menusGardes.filter(g => g.id !== el.dataset.id);
+    sauver(); rendre(); voirMenusGardes();
+  },
   'choisir-ing': el => ouvrirChoixIng(el.parentElement.querySelector('select')),
   'fermer-ing': () => fenetreIng.close(),
   'prendre-ing': el => {
@@ -1641,6 +1712,7 @@ const actions = {
     el.disabled = true; el.textContent = 'Connexion…';
     try {
       await sync.rejoindre(el.dataset.code, () => {
+        garderMenu();
         E.stock = []; E.personnes = []; E.extras = []; E.menu = null; E.coches = {};
         sauverLocal();
       });
@@ -1774,6 +1846,9 @@ document.addEventListener('submit', e => {
     E.reglages.hors = hors;
     replacerPlats(); sauver(); fermer(); rendre();
     toast(E.menu ? 'Jours enregistrés, les plats ont été replacés' : 'Jours enregistrés, les menus en tiendront compte');
+  } else if (type === 'garder-menu') {
+    const nom = f.get('nom').trim() || 'Menu du ' + new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+    if (garderMenu(nom)) { sauver(); rendre(); voirMenusGardes(); toast(`« ${nom} » gardé`); }
   } else if (type === 'composer') {
     genererMenu(choixComposer(form));
   } else if (type === 'sans-soir') {
