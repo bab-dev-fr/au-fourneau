@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 26;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 27;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -259,7 +259,7 @@ function lieuParDefaut(ing, nom) {
   const type = i?.lieu || (i?.type === 'epicerie' ? 'placard' : i?.cat === 'fromage' ? 'frais' : null);
   if (!type) return undefined;
   const defaut = lieuDeType(type);
-  if (i.type !== 'epicerie') return defaut;
+  if (!['epicerie', 'sauce'].includes(i.type)) return defaut;
   return E.stock.find(s => s.ing === ing && !s.niveau && s.lieu !== defaut && lieuDe(s.lieu)?.type === 'ambiant')?.lieu || defaut;
 }
 // frais, congel, placard, ou reserve (le cellier s'il existe, sinon le placard).
@@ -758,7 +758,7 @@ function vueCourses() {
 const TYPES = {
   viande: '🥩 Viandes & charcuterie', poisson: '🐟 Poissons & fruits de mer', legume: '🥕 Légumes', fruit: '🍎 Fruits',
   feculent: '🍝 Féculents & pain', legumineuse: '🫘 Légumineuses & tofu', laitier: '🥛 Produits laitiers', fromage: '🧀 Fromages',
-  oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', basique: '🧂 Basiques du placard',
+  oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', sauce: '🍅 Épicerie : sauces', basique: '🧂 Basiques du placard',
 };
 const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
 let rechercheStock = '';
