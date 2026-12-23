@@ -104,7 +104,7 @@ const INGREDIENTS = [
   ['pesto', 'Pesto', 'epicerie', 'g', ['pesto'], ['lactose', 'fruits_a_coque'], { type: 'sauce', lieu: 'reserve', entame: 'frais' }],
   ['sauce_soja', 'Sauce soja', 'epicerie', 'ml', ['sauce soja', 'soja sale', 'tamari'], ['soja', 'gluten'], { type: 'sauce', lieu: 'reserve', entame: 'frais' }],
   ['curry', 'Curry', 'epicerie', 'g', ['curry', 'garam masala']],
-  ['olives', 'Olives', 'epicerie', 'g', ['olive']],
+  ['olives', 'Olives', 'epicerie', 'g', ['olive'], [], { type: 'aperitif' }],
   ['bouillon', 'Bouillon', 'epicerie', 'pièce', ['bouillon', 'cube'], [], {}],
   ['cafe', 'Café', 'epicerie', 'g', ['cafe', 'cafe moulu', 'cafe en grain', 'capsule de cafe', 'dosette de cafe', 'expresso', 'espresso', 'nespresso']],
   ['chips', 'Chips', 'epicerie', 'g', ['chips', 'chip', 'lay s', 'lays', 'pringles', 'tyrrells', 'doritos', 'nachos'], [], { type: 'chips' }],
