@@ -5,7 +5,7 @@ const RAYONS = {
   feculent: 'Épicerie', legume: 'Fruits & légumes', fruit: 'Fruits & légumes',
   viande: 'Boucherie & charcuterie', poisson: 'Poissonnerie', laitier: 'Crèmerie',
   fromage: 'Crèmerie', oeuf: 'Crèmerie', legumineuse: 'Épicerie', epicerie: 'Épicerie',
-  basique: 'Placard',
+  basique: 'Placard', animaux: 'Animaux',
 };
 
 const ALLERGENES = {
@@ -21,7 +21,7 @@ const TRANSFORMES = ['pain', 'tortillas', 'gnocchis', 'nouilles', 'pate_feuillet
 // Ajoutés en version 26 : les produits déjà en stock sont reclassés une fois.
 const NOUVEAUX = ['confiture', 'miel', 'sauces', 'raviolis', 'fruits_sirop', 'poisson_conserve', 'poisson_fume', 'boeuf', 'abats', 'porc', 'viandes',
   'fromage', 'pate_pizza', 'puree_celeri', 'cafe', 'chips', 'aperitif', 'cereales'];
-const NOUVEAUX_31 = ['clementines', 'oranges', 'poires', 'raisin', 'fraises', 'peches', 'exotiques', 'fruits', 'choux', 'courges', 'racines', 'legumes', 'haricots_blancs', 'charcuterie', 'poissons', 'coquillages', 'desserts', 'glaces', 'biscuits', 'chocolat', 'the', 'compotes', 'fruits_secs', 'soupes', 'boissons', 'alcools', 'celeri'];
+const NOUVEAUX_31 = ['animaux', 'animaux_congel', 'clementines', 'oranges', 'poires', 'raisin', 'fraises', 'peches', 'exotiques', 'fruits', 'choux', 'courges', 'racines', 'legumes', 'haricots_blancs', 'charcuterie', 'poissons', 'coquillages', 'desserts', 'glaces', 'biscuits', 'chocolat', 'the', 'compotes', 'fruits_secs', 'soupes', 'boissons', 'alcools', 'celeri'];
 
 const REGIMES = {
   tout: 'Mange de tout', sans_porc: 'Sans porc', pescetarien: 'Pescétarien',
@@ -152,7 +152,7 @@ const INGREDIENTS = [
     debut: ['haricot blanc', 'flageolet', 'feve', 'pois casse', 'coco de paimpol'] }],
   ['charcuterie', 'Saucisson, pâté, autre charcuterie', 'viande', 'g', [], [], { vague: true, porc: true,
     debut: ['saucisson', 'pate de campagne', 'pate de foie', 'pate en croute', 'rillette', 'terrine', 'salami', 'rosette', 'mortadelle', 'coppa', 'bresaola', 'foie gras', 'boudin', 'andouille', 'andouillette'] }],
-  ['poissons', 'Autre poisson', 'poisson', 'g', ['poisson'], ['poisson'], { vague: true,
+  ['poissons', 'Autre poisson', 'poisson', 'g', ['poisson', 'croquette de poisson'], ['poisson'], { vague: true,
     debut: ['truite', 'dorade', 'daurade', 'sole', 'bar', 'limande', 'raie'] }],
   ['coquillages', 'Moules, huîtres, Saint-Jacques', 'poisson', 'g', [], ['mollusques'], { vague: true,
     debut: ['fruit de mer', 'moule', 'huitre', 'coquille saint jacque', 'saint jacque', 'noix de saint jacque', 'bulot', 'palourde', 'calamar', 'encornet'] }],
@@ -161,7 +161,7 @@ const INGREDIENTS = [
   ['glaces', 'Glaces et sorbets', 'laitier', 'pièce', [], ['lactose', 'fruits_a_coque'], { vague: true, lieu: 'congel', rayon: 'Surgelés',
     debut: ['glace', 'creme glacee', 'sorbet', 'esquimau', 'magnum', 'buche glacee'] }],
   ['biscuits', 'Biscuits, gâteaux, brioche', 'epicerie', 'pièce', ['gateau', 'biscuit'], ['gluten', 'lactose', 'oeuf', 'fruits_a_coque'], { vague: true,
-    debut: ['biscuit', 'gateau', 'cookie', 'madeleine', 'petit beurre', 'sable', 'gaufre', 'gaufrette', 'brioche', 'palmier', 'pain d epice', 'speculoos', 'boudoir', 'cake'] }],
+    debut: ['biscuit', 'langue de chat', 'gateau', 'cookie', 'madeleine', 'petit beurre', 'sable', 'gaufre', 'gaufrette', 'brioche', 'palmier', 'pain d epice', 'speculoos', 'boudoir', 'cake'] }],
   ['chocolat', 'Chocolat, bonbons, pâte à tartiner', 'epicerie', 'g', [], ['lactose', 'fruits_a_coque', 'soja', 'gluten'], { vague: true,
     debut: ['chocolat', 'tablette de chocolat', 'cacao', 'nutella', 'pate a tartiner', 'bonbon', 'haribo', 'fraise tagada', 'pate de fruit', 'pate d amande', 'papillote chocolat'] }],
   ['the', 'Thé, infusions', 'epicerie', 'pièce', [], [], { vague: true,
@@ -177,6 +177,10 @@ const INGREDIENTS = [
   ['boissons', 'Eau, jus, sodas, sirops', 'epicerie', 'ml', [], [], { vague: true, type: 'boisson', lieu: 'reserve',
     debut: ['boisson', 'jus', 'eau', 'limonade', 'soda', 'coca', 'coca cola', 'orangina', 'ice tea', 'sirop', 'nectar'] }],
   ['noix', 'Noix / amandes', 'epicerie', 'g', ['noix', 'amande', 'noisette', 'cajou', 'pistache'], ['fruits_a_coque']],
+
+  // Pour les animaux : jamais proposé dans les idées ni les menus (voir dispo).
+  ['animaux', 'Croquettes, pâtée, friandises', 'animaux', 'g', ['croquette', 'patee', 'pedigree', 'whiska', 'friskie', 'royal canin', 'frolic', 'sheba', 'purina'], [], { lieu: 'reserve', vague: true }],
+  ['animaux_congel', 'Os à moelle, viande pour animaux', 'animaux', 'pièce', ['os a moelle', 'os a ronger'], [], { lieu: 'congel', vague: true }],
 
   ['sel', 'Sel', 'basique', 'g', ['sel']],
   ['poivre', 'Poivre', 'basique', 'g', ['poivre']],

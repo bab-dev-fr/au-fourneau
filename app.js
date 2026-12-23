@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 33;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 34;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -92,6 +92,8 @@ const SAUCES = ['tomates_concassees', 'sauce_soja', 'pesto'];   // les autres «
 function detecter(texte) {
   let t = ' ' + norm(texte) + ' ';
   for (const f of FAUX_AMIS) t = t.split(' ' + norm(f) + ' ').join(' ');
+  // « Bœuf pour chien » n'est pas pour nous ; la langue de chat, si.
+  if (/ (chien|chat|chiot|chaton) /.test(t) && !t.includes(' langue de chat ')) return /^ (os|viande|boeuf|abat|carcasse|poulet|coeur) /.test(t) ? 'animaux_congel' : 'animaux';
   for (const id of AVANT_TOUT) if (ING[id]._mots.some(m => t.includes(' ' + m + ' '))) return id;
   let tete = null, long = 0;
   for (const u of [t, t.replace(DEBUT_VIDE, ' ')]) for (const i of INGREDIENTS) for (const m of i.debut) {
@@ -226,7 +228,7 @@ function versUnite(item, ing) {
 function dispo() {
   const m = {};
   for (const s of E.stock) {
-    if (!s.ing || !ING[s.ing]) continue;
+    if (!s.ing || !ING[s.ing] || ING[s.ing].cat === 'animaux') continue;
     const d = m[s.ing] ||= { q: 0, inconnu: false, items: [], urgence: Infinity };
     const q = versUnite(s, ING[s.ing]);
     if (q == null) d.inconnu = true; else d.q += q;
@@ -281,7 +283,7 @@ function retenirPlace(s) {
   if (lieuDe(s.lieu) && !estCongel(s.lieu)) (E.reglages.places ||= {})[clePlace(s.ing, s.nom)] = s.lieu;
 }
 // Produits reconnus depuis peu : on reclasse une seule fois ce qui est déjà en stock (ensuite, les choix faits à la main restent).
-const CLASSEMENT = 32;
+const CLASSEMENT = 34;
 function classerNouveaux() {
   let ids = NOUVEAUX;   // NOUVEAUX_31 en plus, mais sans toucher à ce qui a été classé à la main
   try {
@@ -605,7 +607,7 @@ function baseIdees() {
   for (const a of achats) if (!reste[a.id]) reste[a.id] = { q: a.q, urgence: Infinity, courses: true };
   for (const x of E.extras) {
     const id = detecter(x.nom);
-    if (id && ING[id].cat !== 'basique' && !reste[id]) reste[id] = { q: null, urgence: Infinity, courses: true };
+    if (id && !['basique', 'animaux'].includes(ING[id].cat) && !reste[id]) reste[id] = { q: null, urgence: Infinity, courses: true };
   }
   return reste;
 }
@@ -773,6 +775,7 @@ const TYPES = {
   feculent: '🍝 Féculents & pain', legumineuse: '🫘 Légumineuses & tofu', laitier: '🥛 Produits laitiers', fromage: '🧀 Fromages',
   oeuf: '🥚 Œufs', epicerie: '🥫 Épicerie', cereales: '🥣 Épicerie : céréales', sauce: '🍅 Épicerie : sauces',
   boisson: '🥤 Épicerie : boissons', aperitif: '🥜 Épicerie : apéritif', chips: '🥔 Épicerie : chips', basique: '🧂 Basiques du placard',
+  animaux: '🐾 Animaux',
 };
 const TRIS = { date: 'Date', type: 'Type', lieu: 'Endroit' };
 let rechercheStock = '';
@@ -1373,8 +1376,9 @@ function afficherTicket() {
     const quot = !photos && p.alimentaire !== false && estQuotidien(cleQuotidien(ing, p.nom || p.libelle));
     const quotHtml = photos ? '' : `<label class="case quot"><input type="checkbox" name="quot-${i}" ${quot ? 'checked' : ''}>
         🍽️ Du quotidien, pas suivi${ing && manques[ing] ? ` <span class="discret">(${fmtQ(manques[ing], ING[ing].unite)} gardés pour les menus)</span>` : ''}</label>`;
-    return `<fieldset class="produit ${p.alimentaire === false ? 'non-alim' : ''}">
-      <label class="case"><input type="checkbox" name="garder" value="${i}" ${p.alimentaire === false ? '' : 'checked'}>
+    const horsCuisine = p.alimentaire === false && ING[ing]?.cat !== 'animaux';   // la nourriture des animaux se range aussi
+    return `<fieldset class="produit ${horsCuisine ? 'non-alim' : ''}">
+      <label class="case"><input type="checkbox" name="garder" value="${i}" ${horsCuisine ? '' : 'checked'}>
         <input name="nom-${i}" value="${esc(p.nom || p.libelle)}" aria-label="Nom du produit"></label>
       <p class="discret">${esc(p.libelle || '')}${p.estime ? ' · quantité estimée' : ''}${p.date ? ' · date lue : ' + esc(new Date(p.date + 'T12:00').toLocaleDateString('fr-FR')) : ''}</p>
       <div class="ligne">${choixIngredient(`ing-${i}`, ing)}

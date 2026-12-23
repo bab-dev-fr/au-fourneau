@@ -50,6 +50,7 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   L'épicerie va au placard par défaut ; dès qu'on range un produit ailleurs (hors congélateur), l'appli retient cet endroit pour les suivants.
   Conserves, confitures, miel et sauces vont au cellier s'il existe ; une fois entamés, les sauces passent au frigo et le miel au placard.
   Pour la viande, l'appli demande : frigo ou congélateur.
+  Le groupe « Animaux » (croquettes, os à moelle…) n'entre jamais dans les idées ni les menus.
 - **Tickets de caisse** : partager un ticket (PDF ou capture d'écran, par ex. depuis Mon E.Leclerc)
   vers l'appli installée sur Android, ou bouton « Importer un ticket ». L'IA lit le ticket,
   on vérifie la liste, et les produits entrent dans le stock (clé API nécessaire).
