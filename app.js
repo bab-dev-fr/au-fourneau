@@ -4,7 +4,7 @@ import { creerSync, syncDisponible } from './sync.js';
 
 /* ---------- Données & persistance ---------- */
 const CLE = 'menus-foyer-v1';
-const VERSION = 23;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
+const VERSION = 24;   // affichée dans Foyer ; même numéro que CACHE dans sw.js
 const ING = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
 const RECETTE = Object.fromEntries(RECETTES.map(r => [r.id, r]));
 // Recettes de l'appli + recettes gardées par le foyer (photo ou saisie).
@@ -83,9 +83,12 @@ function norm(s) {
 }
 // Expressions trompeuses retirées avant la détection (« pâte à tartiner » n'est pas des pâtes…)
 const FAUX_AMIS = ['pate a tartiner', 'pate de fruit', 'pate d amande', 'pate a pizza', 'creme dessert', 'creme glacee', 'lait de toilette', 'gateau', 'filtre a cafe', 'filtres a cafe'];
+// « Chips saveur poulet » : le parfum ne compte pas, ce sont des chips.
+const AVANT_TOUT = ['chips'];
 function detecter(texte) {
   let t = ' ' + norm(texte) + ' ';
   for (const f of FAUX_AMIS) t = t.split(' ' + norm(f) + ' ').join(' ');
+  for (const id of AVANT_TOUT) if (ING[id]._mots.some(m => t.includes(' ' + m + ' '))) return id;
   let best = null, len = 0;
   for (const i of INGREDIENTS) for (const m of i._mots) {
     if (m.length > len && t.includes(' ' + m + ' ')) { best = i.id; len = m.length; }
@@ -226,11 +229,17 @@ function lieuParDefaut(ing) {
   const secs = E.lieux.filter(l => l.type === 'ambiant');
   return (secs.find(l => norm(l.nom).includes('placard')) || secs[0])?.id;
 }
-// Le café n'était pas reconnu avant la version 23 : on classe celui qui est déjà noté.
-function classerCafe() {
+// Café et chips n'étaient pas reconnus au début : on classe ceux qui sont déjà notés.
+function classerNouveaux() {
   let n = 0;
-  for (const s of E.stock) if (!s.ing && detecter(s.nom) === 'cafe') { s.ing = 'cafe'; s.lieu ||= lieuParDefaut('cafe'); n++; }
-  for (const q of E.reglages.quotidien || []) if (q.cle.startsWith('n:') && detecter(q.nom) === 'cafe') { q.cle = 'i:cafe'; n++; }
+  for (const s of E.stock) {
+    const id = detecter(s.nom);
+    if ((id === 'cafe' && !s.ing) || (id === 'chips' && s.ing !== 'chips')) { s.ing = id; s.lieu ||= lieuParDefaut(id); n++; }
+  }
+  for (const q of E.reglages.quotidien || []) {
+    const id = q.cle.startsWith('n:') && detecter(q.nom);
+    if (id === 'cafe' || id === 'chips') { q.cle = `i:${id}`; n++; }
+  }
   if (n) sauver();
 }
 function analyserSaisie(texte) {
@@ -1740,7 +1749,7 @@ function toast(msg) {
 }
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
-classerCafe();
+classerNouveaux();
 rendre();
 partageRecu();
 if (sync) {

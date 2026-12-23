@@ -15,7 +15,7 @@ const ALLERGENES = {
 };
 // Produits transformés : leur composition change selon la marque, l'étiquette fait foi.
 const TRANSFORMES = ['pain', 'tortillas', 'gnocchis', 'nouilles', 'pate_feuilletee', 'lardons', 'jambon', 'chorizo', 'saucisses',
-  'tomates_concassees', 'lait_coco', 'pesto', 'sauce_soja', 'curry', 'olives', 'bouillon', 'vinaigre', 'moutarde', 'epices'];
+  'tomates_concassees', 'lait_coco', 'pesto', 'sauce_soja', 'curry', 'olives', 'bouillon', 'vinaigre', 'moutarde', 'epices', 'chips'];
 
 const REGIMES = {
   tout: 'Mange de tout', sans_porc: 'Sans porc', pescetarien: 'Pescétarien',
@@ -93,6 +93,7 @@ const INGREDIENTS = [
   ['olives', 'Olives', 'epicerie', 'g', ['olive']],
   ['bouillon', 'Bouillon', 'epicerie', 'pièce', ['bouillon', 'cube'], [], {}],
   ['cafe', 'Café', 'epicerie', 'g', ['cafe', 'cafe moulu', 'cafe en grain', 'capsule de cafe', 'dosette de cafe', 'expresso', 'espresso', 'nespresso']],
+  ['chips', 'Chips', 'epicerie', 'g', ['chips', 'chip', 'lay s', 'lays', 'pringles', 'tyrrells', 'doritos', 'nachos']],
   ['noix', 'Noix / amandes', 'epicerie', 'g', ['noix', 'amande', 'noisette', 'cajou', 'pistache'], ['fruits_a_coque']],
 
   ['sel', 'Sel', 'basique', 'g', ['sel']],
