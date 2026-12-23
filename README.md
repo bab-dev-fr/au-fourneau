@@ -29,8 +29,7 @@ En attendant, le bouton « Photo du code » marche aussi sans https.
   Les menus finissent ce qui est entamé : un produit frais ouvert par un repas (crème, lardons, fromage…)
   ou déjà entamé dans les réserves revient dans un plat des 3 jours suivants (♻️ finit la crème).
   À la composition, on choisit de tenir compte ou non des placards, et un ou plusieurs styles : léger, végétarien,
-  rapide à cuisiner (20 min max), rapide sans cuisson. Les deux « rapides » cochés ensemble s'additionnent, les autres se
-  cumulent. Les mêmes styles filtrent « Choisir un plat » (🔀), pour ce plat seulement.
+  rapide (20 min max). Ils se cumulent. Les mêmes styles filtrent « Choisir un plat » (🔀), pour ce plat seulement.
 - **Courses** : ingrédients des menus moins le stock, par rayon. Les articles cochés
   peuvent être rangés dans le stock d'un geste.
 - **Stock** : scan (Open Food Facts), ajout rapide (« 6 œufs, 500 g pâtes »), dates de péremption,

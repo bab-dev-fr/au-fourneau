@@ -287,7 +287,7 @@ function appreciation(id) {
 }
 
 /* ---------- Menus ---------- */
-/* Registres : léger et végétarien se cumulent ; les deux « rapides » cochés ensemble s'additionnent. */
+/* Registres : ils se cumulent (léger + rapide = léger et rapide). */
 const RAPIDE = 20;
 // Un ingrédient non reconnu peut être de la viande : dans le doute, la recette n'est pas dite végétarienne.
 const vegetarienne = r => [...r.ing.map(x => x.i), ...(r.placard || []).filter(p => ING[p])].every(i => !['viande', 'poisson'].includes(ING[i]?.cat))
@@ -295,15 +295,13 @@ const vegetarienne = r => [...r.ing.map(x => x.i), ...(r.placard || []).filter(p
 const REGISTRES = {
   leger: { nom: '🥗 Léger', aide: 'soupes, salades, légumes, poissons', ok: r => !!r.leger },
   vegetarien: { nom: '🌱 Végétarien', aide: 'sans viande ni poisson', ok: vegetarienne },
-  cuisine: { nom: '🍳 Rapide, à cuisiner', aide: `${RAPIDE} min maximum`, rapide: true, ok: r => !r.sansCuisson && r.temps <= RAPIDE },
-  froid: { nom: '🥪 Rapide, sans cuisson', aide: 'à assembler, rien à faire cuire', rapide: true, ok: r => !!r.sansCuisson && r.temps <= RAPIDE },
+  rapide: { nom: '⚡ Rapide', aide: `${RAPIDE} min maximum`, ok: r => r.temps <= RAPIDE },
 };
-function dansRegistres(r, regs) {
-  const l = regs.map(k => REGISTRES[k]).filter(Boolean), rapides = l.filter(g => g.rapide);
-  return l.every(g => g.rapide || g.ok(r)) && (!rapides.length || rapides.some(g => g.ok(r)));
-}
+const dansRegistres = (r, regs) => regs.every(k => !REGISTRES[k] || REGISTRES[k].ok(r));
+// Menus composés avec les anciens styles « à cuisiner » et « sans cuisson » : devenus « rapide ».
+const registresActuels = regs => [...new Set(regs.map(k => ['cuisine', 'froid'].includes(k) ? 'rapide' : k))];
 // Choix faits à la composition, gardés avec les menus (donc partagés avec la famille).
-const optionsMenu = () => ({ placards: E.menu?.options?.placards !== false, registres: E.menu?.options?.registres || [] });
+const optionsMenu = () => ({ placards: E.menu?.options?.placards !== false, registres: registresActuels(E.menu?.options?.registres || []) });
 const nomsRegistres = regs => regs.map(k => REGISTRES[k]?.nom).filter(Boolean);
 function principale(r) {
   return r.ing.map(x => ING[x.i]?.cat).find(c => ['viande', 'poisson', 'legumineuse', 'oeuf'].includes(c)) || 'autre';
@@ -330,10 +328,10 @@ function ouvertsAutour(ji, m, avant = false) {
   return o;
 }
 const finit = (r, ouverts) => ouverts ? [...new Set(r.ing.map(x => x.i).filter(i => frais(i) && ouverts.has(i)))] : [];
-// Le plus rapide passe devant, sans que les plats froids envahissent des menus où on ne les a pas demandés.
-const pointsTemps = (r, regs = []) => (35 - r.temps) / 5 - (!r.sansCuisson ? 0 : !regs.includes('froid') ? 3 : regs.includes('cuisine') ? 1.5 : 0);
-function scoreMenu(r, d, ouverts = null, regs = []) {
-  let s = avisRecette(r).score + pointsTemps(r, regs) + (r.perso ? 2 : 0);   // nos recettes passent un peu avant
+// Le plus rapide passe devant, sans que les plats froids de l'appli envahissent les menus.
+const pointsTemps = r => (35 - r.temps) / 5 - (r.sansCuisson && !r.perso ? 3 : 0);
+function scoreMenu(r, d, ouverts = null) {
+  let s = avisRecette(r).score + pointsTemps(r) + (r.perso ? 2 : 0);   // nos recettes passent un peu avant
   s += Math.min(finit(r, ouverts).length, 2) * 3;
   for (const x of r.ing) {
     const k = d[x.i];
@@ -345,10 +343,10 @@ function scoreMenu(r, d, ouverts = null, regs = []) {
 function candidats(tous = false, regs = []) {
   return toutesRecettes().filter(r => compatible(r) && dansRegistres(r, regs) && (r.temps <= E.reglages.tempsMax || (tous && r.perso)));
 }
-function choisir(cands, d, pris, prec, ouverts = null, regs = []) {
+function choisir(cands, d, pris, prec, ouverts = null) {
   let pool = cands.filter(r => !pris.has(r.id));
   if (!pool.length) pool = cands;
-  return pool.map(r => ({ r, s: scoreMenu(r, d, ouverts, regs) + Math.random() * 4 - (prec && principale(r) === principale(prec) ? 2 : 0) }))
+  return pool.map(r => ({ r, s: scoreMenu(r, d, ouverts) + Math.random() * 4 - (prec && principale(r) === principale(prec) ? 2 : 0) }))
     .sort((a, b) => b.s - a.s)[0].r;
 }
 function genererMenu(options = optionsMenu()) {
@@ -363,7 +361,7 @@ function genererMenu(options = optionsMenu()) {
       if (!E.reglages.repas.includes(m)) continue;
       const ouverts = new Set([...entames, ...ouvertures.filter(o => j - o.j <= JOURS_RESTE).map(o => o.i)]);
       if (cands.every(x => pris.has(x.id))) { pris.clear(); if (prec) pris.add(prec.id); }   // tout a servi : on recommence un tour
-      const r = choisir(cands, d, pris, prec, ouverts, regs);
+      const r = choisir(cands, d, pris, prec, ouverts);
       repas[m] = r.id; pris.add(r.id); prec = r;
       // Un reste repris est considéré comme fini ; un produit frais neuf ouvre un reste pour les jours suivants.
       for (const i of new Set(r.ing.map(x => x.i).filter(frais))) {
@@ -772,7 +770,7 @@ function editerRecette(id, brouillon) {
         <label>Pour (personnes) <input name="portions" type="number" min="1" value="${portions}"></label></div>
       <fieldset><legend>Style, pour les menus</legend>
         <label class="case"><input type="checkbox" name="leger" ${d.leger ? 'checked' : ''}> 🥗 Plat léger</label>
-        <label class="case"><input type="checkbox" name="sansCuisson" ${d.sansCuisson ? 'checked' : ''}> 🥪 Sans cuisson</label></fieldset>
+      </fieldset>
       <h3>Ingrédients <span class="discret">(quantités pour ce nombre de personnes)</span></h3>
       <div id="ingredients-recette" class="grille">${(ingr.length ? ingr : [{}]).map(ligneIngredient).join('')}</div>
       <button type="button" class="lien" data-action="ajouter-ingr">＋ Ajouter un ingrédient</button>
@@ -933,7 +931,7 @@ let registresPlat = [];   // styles affichés dans « Choisir un plat », pour c
 function choisirPlat(ji, m, regs = optionsMenu().registres) {
   registresPlat = regs;
   const d = optionsMenu().placards ? dispo() : {}, ouverts = ouvertsAutour(ji, m);
-  const liste = candidats(true, regs).map(r => ({ r, s: scoreMenu(r, d, ouverts, regs) })).sort((a, b) => b.s - a.s);
+  const liste = candidats(true, regs).map(r => ({ r, s: scoreMenu(r, d, ouverts) })).sort((a, b) => b.s - a.s);
   ouvrir(`<h2>Choisir un plat</h2>
     <div class="filtres" role="group" aria-label="Style du plat">${Object.entries(REGISTRES).map(([k, g]) =>
       `<button type="button" class="filtre" data-action="registre-plat" data-r="${k}" data-j="${ji}" data-m="${m}" aria-pressed="${regs.includes(k)}">${g.nom}</button>`).join('')}</div>
@@ -1236,7 +1234,7 @@ const actions = {
     // Une recette du foyer plus longue que le temps max reste possible si c'est la seule du style choisi.
     const courts = candidats(false, registresPlat), autres = (courts.length ? courts : candidats(true, registresPlat)).filter(x => x.id !== actuel);
     if (!autres.length) return toast('Pas d\'autre recette dans ce style');
-    const r = choisir(autres, optionsMenu().placards ? dispo() : {}, pris, null, ouvertsAutour(+el.dataset.j, el.dataset.m), registresPlat);
+    const r = choisir(autres, optionsMenu().placards ? dispo() : {}, pris, null, ouvertsAutour(+el.dataset.j, el.dataset.m));
     j.repas[el.dataset.m] = r.id; sauver(); fermer(); rendre();
   },
   cuisine: el => {
@@ -1555,7 +1553,7 @@ document.addEventListener('submit', e => {
     });
     const placard = f.get('placard').split(',').map(x => x.trim()).filter(Boolean).map(x => detecter(x) || x);
     const data = { perso: true, nom: f.get('nom').trim(), temps: Math.max(1, +f.get('temps') || 30), portions, ing, autres, placard,
-      leger: !!f.get('leger'), sansCuisson: !!f.get('sansCuisson'),
+      leger: !!f.get('leger'),
       etapes: f.get('etapes').split('\n').map(x => x.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean) };
     const existante = form.dataset.id && E.recettes.find(x => x.id === form.dataset.id);
     if (existante) Object.assign(existante, data); else E.recettes.push({ id: 'perso-' + uid(), ...data });
